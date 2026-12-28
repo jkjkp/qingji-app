@@ -1,0 +1,23 @@
+.DS_Store
+# 工具本地数据（WorkBuddy 项目记忆等），不作为项目内容入库
+.workbuddy/
+.gradle/
+local.properties
+**/build/
+.kotlin/
+.idea/
+*.iml
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.jks
+*.keystore
+keystore.properties
+*.apk
+*.aab
+captures/
+.externalNativeBuild/
+.cxx/
+__pycache__/
+*.pyc
