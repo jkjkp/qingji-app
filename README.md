@@ -1,53 +1,101 @@
-# 轻记 Qingji
+<p align="center">
+  <img src="docs/assets/readme/icon.png" width="96" alt="轻记应用图标">
+</p>
 
-轻记是一款规划中的 Android 私人助手：通过一个输入框，用自然语言记录待办、账目和想法，并查询记录、接收提醒。数据保存在本机；需要联网时，仅调用用户配置的 LLM。
+<h1 align="center">轻记 Qingji</h1>
 
-**当前状态：** 已建立可运行的 Compose 工程、公共组件与三标签页面框架；待办已接入本地数据、三状态标签与日历（日、周、月），账单已接入本地新增、编辑、删除撤销、类别管理及月度统计，想法已接入本地新增、编辑、删除撤销、标签与内容搜索；热力图、搜索、重复待办、提醒与 Agent 对话已接入。
+<p align="center"><strong>一个输入框，记下所有事。</strong></p>
 
-## 技术栈
+<p align="center">说一句话记下支出、待办和想法；也能直接问「这个月花了多少」。数据只存在你的手机里。</p>
 
-- Android 8.0+（minSdk 26），包名 `cn.jkp.qingji`。
-- Kotlin、Jetpack Compose、Material 3；Room v14 保存业务记录、待归纳队列、会话索引与执行凭据。每个会话使用一个私有 JSONL 文件，设置保存在 DataStore。
-- Android 工程位于 `qingji-android/`，构建版本与依赖见工程内 Gradle 配置。
+<p align="center">
+  <img src="https://img.shields.io/badge/Android-8.0%2B-4C8C6F?style=flat-square" alt="Android 8.0+">
+  <img src="https://img.shields.io/badge/Kotlin-Compose%20%C2%B7%20Material%203-4C8C6F?style=flat-square" alt="Kotlin · Compose · Material 3">
+  <img src="https://img.shields.io/badge/local--first-%E6%97%A0%E8%B4%A6%E5%8F%B7%20%C2%B7%20%E6%97%A0%E5%B9%BF%E5%91%8A-4C8C6F?style=flat-square" alt="Local-first：无账号 · 无广告">
+  <img src="https://img.shields.io/badge/license-Apache--2.0-6B7280?style=flat-square" alt="Apache-2.0">
+</p>
 
-## 会话与本机备份
+<p align="center">
+  <a href="docs/assets/readme/tasks.png"><img src="docs/assets/readme/tasks.png" width="250" alt="待办列表：按今天、明天、本周分组"></a>
+  <a href="docs/assets/readme/ledger.png"><img src="docs/assets/readme/ledger.png" width="250" alt="账单：当月收支与按日分组的账目"></a>
+  <a href="docs/assets/readme/chat.png"><img src="docs/assets/readme/chat.png" width="250" alt="对话：询问本月餐饮支出并得到附带金额的回答"></a>
+</p>
 
-首次从 v13 或更早版本升级时，应用在后台把旧会话写入 `filesDir/sessions/<uuid>.jsonl`，核对通过后清空五张旧表。首次搬迁需要额外空间。中断后重新打开应用即可继续，空间不足时先释放空间。切换后旧版无法读取新消息，请勿直接降级或只复制数据库。
+## 它能做什么
 
-在“我的 → 设置 → 本机备份”通过系统文件选择器导出单个明文 JSON，内容包括业务数据、对话与设置，排除 API 密钥。导入只支持确认后覆盖。请妥善保管备份，只恢复可信文件。清空对话历史会保留已写入的业务记录。
+- **一句话，分开记。** 对输入框说「午饭花了 35」「明天下午三点开会」「今天很累，但总算把方案讲清楚了」，分别落成支出、待办和想法；一条消息里有几件事，会拆成多项逐项确认。
+- **会记账，也会答账。** 支出、收入、退款和自定义类别；当月流水按日分组，独立统计页看收支趋势、分类占比、星期分布与大额支出。问「这个月吃饭花了多少」，直接按本机数据回答笔数与合计。
+- **待办不只是一张清单。** 按今天、明天、本周、下周和未安排分节，进行中 / 已逾期 / 已完成三态；日、周、月日历，周视图可在「日程」和「时间表」间切换，时间块可拖动改期。
+- **提醒按你说的来。** 一项待办可挂多个提醒（开始或截止前若干分钟、指定日期时刻），支持每天 / 每周 / 每月 / 每年与按次数的重复规则；「提醒保障」逐项检查通知、精确闹钟、全屏提醒和电池优化，附各手机品牌的离线设置指引。
+- **想法随手留。** 按时间倒序的时间线，内容、时间、标签都能改；可按关键词、标签和时间搜索。
+- **三套外观。** 经典极简、Dawn 极简、暗夜珊瑚，各含浅色、深色与跟随系统。金额以「分」存储，千分位与等宽数字排版，位数很长时自动缩小字号或换行，不截断金额。
 
-## 环境准备
+<p align="center"><a href="docs/assets/readme/tour.gif"><img src="docs/assets/readme/tour.gif" width="300" alt="依次查看待办、我的、账单、统计与对话页面的录屏"></a></p>
 
-安装 Android Studio、Android SDK（Platform 37.0 和 37.1、Build Tools 36.0.0）和 JDK 17，并准备模拟器或开启 USB 调试的 Android 设备。使用 Android Studio 打开 `qingji-android/`，由 Studio 配置本机 SDK 路径；本地 `local.properties` 不纳入版本管理。终端构建时请确保 `JAVA_HOME` 指向兼容的 JDK 17。
+## 适合谁，不适合谁
 
-## 构建和运行
+| 适合 | 不适合 |
+| --- | --- |
+| 想把待办、账和随手想法收进一个入口的人 | 需要多端同步、网页版或多人协作的人 |
+| 在意数据留在本机，不想要账号和广告的人 | 希望自动导入银行、微信或支付宝账单的人 |
+| 愿意自己准备一个 OpenAI 兼容模型 Key（如 DeepSeek） | 希望开箱即用、完全不想配置模型的人 |
+| 喜欢克制、安静、可调外观的 Android 用户 | 需要预算、资产账户、多币种或 Excel 报表的人 |
 
-从仓库根目录进入工程：
+## 界面一览
+
+| 待办日历 | 统计 | 想法 |
+| :---: | :---: | :---: |
+| <img src="docs/assets/readme/calendar.png" width="220" alt="待办日历周视图：选中 12 月 29 日并显示当天日程"> | <img src="docs/assets/readme/stats.png" width="220" alt="统计页：近 30 天收支概览与支出趋势"> | <img src="docs/assets/readme/ideas.png" width="220" alt="想法列表：按时间倒序的卡片与标签"> |
+
+| 暗夜珊瑚 | 经典极简 | Dawn 极简 |
+| :---: | :---: | :---: |
+| <img src="docs/assets/readme/ledger.png" width="220" alt="暗夜珊瑚风格账单页"> | <img src="docs/assets/readme/theme-classic.png" width="220" alt="经典极简风格账单页"> | <img src="docs/assets/readme/theme-dawn.png" width="220" alt="Dawn 极简风格账单页"> |
+
+## 开始使用
+
+轻记还没有上架应用商店，也没有公开的安装包下载页；目前可以从源码构建安装到 Android 8.0 及以上的手机。
+
+1. 装好后首次打开，在「我的 → 设置 → AI 模型」填入自己的 API Key（如 DeepSeek）并测试连接。**这一步可以跳过**：不配置模型也能手动记待办、账目和想法，只是没有归纳与对话。
+2. 在「对话」输入一句话，或在待办、账单、想法页手动新增。
+3. 修改、删除与批量操作会先出确认卡；新增默认在信息明确时直接写入，可在设置里改为总是确认。网络失败时会保留原话，恢复联网后可以继续。
+
+## 隐私与数据
+
+- **没有账号、广告、埋点统计或崩溃上报**，也不集成第三方统计 SDK。
+- 记录保存在本机 Room 数据库；对话按会话存成本机私有文件。除调用你自己配置的模型服务外，应用不发起网络请求。
+- API Key 由 Android Keystore 加密保存，不会写入本机备份。
+- 「我的 → 设置 → 本机备份」可导出单个明文 JSON（含业务数据、对话和设置）。导入会覆盖现有数据，请只恢复可信文件；卸载或清除应用数据会删除全部本机记录。
+- AI 辅助可以整个关掉。关闭后除归纳与对话以外的功能照常可用。
+
+你也可以使用自己的 OpenAI 兼容接口：在「AI 模型」里填写接口地址、API Key 和模型名即可，不绑定任何特定厂商。
+
+## 自己构建
+
+需要 JDK 17、Android SDK Platform 37.0 与 37.1、Build Tools 36.0.0；包名 `cn.jkp.qingji`，minSdk 26。用 Android Studio 打开 `qingji-android/`，或在终端执行：
 
 ```sh
 cd qingji-android
 ./gradlew :app:assembleDebug
-adb devices -l
-adb -s <设备序列号> install -r app/build/outputs/apk/debug/app-debug.apk
-adb -s <设备序列号> shell am start -W -n cn.jkp.qingji/.MainActivity
-```
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 
-将 `<设备序列号>` 替换为 `adb devices -l` 显示的目标设备。待办页右上角日历按钮打开周视图，点年月旁的菜单切换日、周、月。日、周视图长按空白新建，长按时间块移动或拉伸，松手后确认保存。编辑面板可选类型、颜色和待定状态。待办页支持新建、搜索、编辑、完成、删除及撤销，单次待办保存在本机 Room 数据库中。“我的 → 账单”支持手工新增、编辑、删除和 5 秒撤销、收入/支出与退款、月度总额及类别金额；“设置 → 记账类别管理”可增删类别，历史账目保留原类别。金额以 Long 整数分保存，退款计入收入并冲减对应类别。“我的 → 想法”支持内容、时间与标签的新增、编辑、删除撤销和页内内容搜索，“设置 → 想法标签管理”可增删标签，历史想法保留原标签。待办编辑支持开始和截止提醒、重复日期、多时刻及配额。
-
-在待办详情点「提醒」可以添加多个时间，逐条选择强度，也可以只设置独立提醒。完成待办后其余提醒自动取消。「我的 → 设置 → 默认提醒组合」用于调整新安排的提醒。
-
-在「我的 → 设置 → 提醒保障」查看通知、精确闹钟、全屏提醒和电池优化，按手机品牌查看离线设置教程。点「开始测试」后返回桌面并锁屏，等待 1 分钟再查看结果。测试不创建待办。手机的后台限制可能影响长时间待机后的提醒。
-
-“我的 → 设置 → AI 模型”可配置 DeepSeek 密钥并测试连接。“对话”可直接查询本机记录，新增默认确认，修改、删除及批量操作必须确认。网络失败时保留原文，应用可见并恢复联网后继续归纳。可关闭 AI 辅助，手动功能不受影响。
-
-## 测试与发布构建
-
-在 `qingji-android/` 中运行：
-
-```sh
+# 测试
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:connectedDebugAndroidTest
-./gradlew :app:assembleRelease
 ```
 
-设备测试需要已连接的设备或运行中的模拟器；多设备时可设置 `ANDROID_SERIAL` 指定目标。本地单测覆盖金额解析、月份边界、待办输入、日期分节、日期转换、想法内容/标签/时间规则和页面状态；设备测试另覆盖账目与想法的数据库迁移、退款统计、类别删除恢复、标签删除恢复、账目与想法删除凭据、文件数据库重新打开及界面操作；设备测试覆盖主标签导航与 Activity 重建，以及待办示例的筛选、完成、撤销、多时刻、搜索、编辑和抽屉，以及“我的”页的搜索、详情、主题、统计口径及状态恢复；对话测试覆盖会话/草稿/发送后的恢复、确认卡编辑与确认/移除、问卡及图表引用详情。Release 构建启用 R8 和资源压缩，默认产出未签名 APK，正式侧载前需配置签名。
+Release 构建启用 R8 与资源压缩，默认产出未签名 APK，正式侧载前需配置自己的签名。工程使用 Kotlin、Jetpack Compose、Material 3、Room 与 DataStore，不含 WebView、Flutter、React Native 或 Firebase。设备测试需要连接手机或已启动的模拟器，多设备时可设置 `ANDROID_SERIAL`。
+
+<details>
+<summary>升级、备份与测试说明</summary>
+
+- 首次从旧版本升级时会后台迁移会话文件，需要额外空间；中断后重新打开应用可以继续，切换后旧版无法读取新消息，请勿直接降级。
+- 本地单测覆盖金额解析、月份边界、待办输入、日期分节、想法规则与页面状态；设备测试另覆盖待办、账目、想法、提醒、统计、搜索、对话与备份恢复的主要流程。
+- 提醒依赖系统通知、精确闹钟与电池策略，部分手机厂商的后台限制可能影响长时间待机后的提醒，可在「我的 → 设置 → 提醒保障」按品牌指引逐项放行。
+
+</details>
+
+## 许可
+
+[Apache License 2.0](LICENSE)。
+
+> README 中的界面截图与录屏均使用演示数据，不包含任何真实个人信息。
