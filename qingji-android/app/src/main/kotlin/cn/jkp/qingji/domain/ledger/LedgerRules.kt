@@ -18,6 +18,21 @@ fun parseAmountFen(text: String): Long {
 
 fun money(fen: Long): String = BigDecimal.valueOf(fen, 2).toPlainString()
 
+/**
+ * 展示层千分位：1234567.89 → 1,234,567.89，保留负号。
+ * 输入、存储、备份、模型口径仍使用 [money]，不要把展示格式写回业务数据。
+ */
+fun displayMoney(fen: Long): String {
+    val plain = money(fen)
+    val negative = plain.startsWith("-")
+    val body = if (negative) plain.substring(1) else plain
+    val dot = body.indexOf('.')
+    val whole = if (dot >= 0) body.substring(0, dot) else body
+    val fraction = if (dot >= 0) body.substring(dot) else ""
+    val grouped = whole.reversed().chunked(3).joinToString(",").reversed()
+    return (if (negative) "-" else "") + grouped + fraction
+}
+
 fun currentMonth(now: Long, zone: ZoneId = ZoneId.systemDefault()): YearMonth =
     YearMonth.from(Instant.ofEpochMilli(now).atZone(zone))
 

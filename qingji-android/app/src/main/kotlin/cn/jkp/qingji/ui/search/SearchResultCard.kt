@@ -14,13 +14,14 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cn.jkp.qingji.domain.idea.ideaTimeLabel
-import cn.jkp.qingji.domain.ledger.money
+import cn.jkp.qingji.domain.ledger.displayMoney
 import cn.jkp.qingji.domain.search.SearchItem
 import cn.jkp.qingji.domain.search.SearchKind
 import cn.jkp.qingji.domain.search.SearchText
 import cn.jkp.qingji.domain.search.taskMeta
 import cn.jkp.qingji.domain.search.taskPreview
 import cn.jkp.qingji.requireAppContainer
+import cn.jkp.qingji.ui.components.QingjiAmount
 import cn.jkp.qingji.ui.theme.amountRow
 import cn.jkp.qingji.ui.theme.expenseColor
 import cn.jkp.qingji.ui.theme.incomeColor
@@ -76,8 +77,10 @@ internal fun SearchResultRow(
                 style = type.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 color = if (item.completed) colors.onSurfaceVariant else colors.onSurface,
                 textDecoration = if (item.completed) TextDecoration.LineThrough else null)
-            if (ledger) Text((if (item.income) "+" else "−") + "¥" + money(item.amountFen),
-                color = if (item.income) incomeColor() else expenseColor(), style = type.amountRow)
+            if (ledger) QingjiAmount(
+                (if (item.income) "+" else "−") + "¥" + displayMoney(item.amountFen),
+                type.amountRow, if (item.income) incomeColor() else expenseColor(),
+            )
         }
         if (item.kind == SearchKind.TODO || (ledger && title.text.isNotBlank())) item.snippet?.taskPreview()?.let {
             Text(highlighted(it.text, it.highlights, colors.tertiary), color = colors.onSurfaceVariant,

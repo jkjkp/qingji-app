@@ -16,10 +16,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cn.jkp.qingji.data.ledger.*
 import cn.jkp.qingji.domain.ledger.*
+import cn.jkp.qingji.ui.components.QingjiAmount
 import cn.jkp.qingji.ui.components.QingjiDateRangeDialog
+import cn.jkp.qingji.ui.components.QingjiFittedAmount
+import cn.jkp.qingji.ui.components.amountStyle
+import cn.jkp.qingji.ui.components.fitAmountFontSize
+import cn.jkp.qingji.ui.components.measureAmountWidth
+import cn.jkp.qingji.ui.components.measureLabelWidth
 import cn.jkp.qingji.ui.theme.*
 import kotlinx.coroutines.flow.catch
 import java.time.LocalDate
@@ -144,37 +152,73 @@ internal fun balanceColor(value: Long): Color = when {
     else -> MaterialTheme.colorScheme.onSurface
 }
 
+private val OverviewMinAmount = 14.sp
+
 @Composable
 private fun StatsOverview(stats: LedgerStatistics) {
     val totals = stats.total
-    val label = MaterialTheme.typography.bodyMedium
-    val amount = MaterialTheme.typography.barTitle
+    val label = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+    val amount = MaterialTheme.typography.amountOverview
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val values = listOf(
-        Triple("支出", "¥${money(totals.expense)}", expenseColor()),
-        Triple("收入", "¥${money(totals.income)}", incomeColor()),
+        Triple("支出", "¥${displayMoney(totals.expense)}", expenseColor()),
+        Triple("收入", "¥${displayMoney(totals.income)}", incomeColor()),
         Triple("结余", balanceText(totals.net), balanceColor(totals.net)),
     )
     val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
     StatsCard("statsOverview") {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val widths = values.map { measurer.measure(it.second, amount).size.width }
-            if (widths.sum() + with(LocalDensity.current) { 20.dp.roundToPx() } <= constraints.maxWidth) {
+            val gapPx = with(density) { 24.dp.roundToPx() }
+            val available = constraints.maxWidth
+            val stackedWidth = (available - measureLabelWidth(label, "支出", measurer) -
+                with(density) { 12.dp.roundToPx() }).coerceAtLeast(0)
+            // 三个指标先并排尝试 20sp→14sp 缩小；最小字号仍并排不下就改为纵向逐行，不截断。
+            val (columns, fontSize, stackedSize) = remember(
+                values, available, amount, label, density.density, density.fontScale, measurer,
+            ) {
+                val fitted = fitAmountFontSize(
+                    values.map { it.second }, amount, available - gapPx,
+                    OverviewMinAmount, amount.fontSize, 0.5.sp, measurer,
+                )
+                val fits = values.all {
+                    measureAmountWidth(it.second, amountStyle(amount, fitted), measurer) <= available
+                } && values.sumOf {
+                    measureAmountWidth(it.second, amountStyle(amount, fitted), measurer)
+                } + gapPx <= available
+                Triple(
+                    fits, fitted,
+                    fitAmountFontSize(
+                        values.map { it.second }, amount, stackedWidth,
+                        OverviewMinAmount, amount.fontSize, 0.5.sp, measurer,
+                    ),
+                )
+            }
+            if (columns) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     values.forEach { (title, text, color) ->
                         Column {
                             Text(title, style = label, color = muted)
-                            Text(text, style = amount, color = color)
+                            QingjiAmount(text, amount, color, fontSize = fontSize)
                         }
                     }
                 }
             } else {
-                Column(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     values.forEach { (title, text, color) ->
-                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                            itemVerticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
                             Text(title, style = label, color = muted)
-                            Text(text, style = amount, color = color)
+                            BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                                QingjiFittedAmount(
+                                    text, amount, color,
+                                    maxWidth = maxWidth, minFontSize = OverviewMinAmount,
+                                    maxFontSize = stackedSize, step = 0.5.sp,
+                                    textAlign = TextAlign.End,
+                                )
+                            }
                         }
                     }
                 }
@@ -183,11 +227,11 @@ private fun StatsOverview(stats: LedgerStatistics) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("日均支出 ¥${money(stats.dailyAverage)}", style = label)
+            Text("日均支出 ¥${displayMoney(stats.dailyAverage)}", style = label)
             stats.peakDay?.let { (date, value) ->
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("支出最高 ${date.shortDate()}", style = label)
-                    Text("¥${money(value)}", style = label)
+                    Text("¥${displayMoney(value)}", style = label)
                 }
             }
         }

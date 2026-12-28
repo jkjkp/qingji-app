@@ -63,6 +63,7 @@ internal fun LedgerTrendCard(
                     TrendMetric.EXPENSE -> bucket.expense > 0
                     else -> bucket.hasEntries
                 }
+                val readoutStyle = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum")
                 Row(Modifier.weight(1f).heightIn(min = 48.dp).testTag("trendReadout")
                     .clickable(enabled, onClickLabel = "查看账目") { onOpen(bucket) },
                     verticalAlignment = Alignment.CenterVertically,
@@ -71,16 +72,16 @@ internal fun LedgerTrendCard(
                         Text(bucket.caption(), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (metric == TrendMetric.EXPENSE || metric == TrendMetric.COMPARE) {
-                            Text("支出 ¥${money(bucket.expense)}", textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium,
+                            Text("支出 ¥${displayMoney(bucket.expense)}", textAlign = TextAlign.Center, style = readoutStyle,
                                 color = expenseColor())
                         }
                         if (metric == TrendMetric.INCOME || metric == TrendMetric.COMPARE) {
-                            Text("收入 ¥${money(bucket.income)}", textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium,
+                            Text("收入 ¥${displayMoney(bucket.income)}", textAlign = TextAlign.Center, style = readoutStyle,
                                 color = incomeColor())
                         }
                         if (metric == TrendMetric.NET) {
                             val net = bucket.value(metric)
-                            Text("结余 ${balanceText(net)}", textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium,
+                            Text("结余 ${balanceText(net)}", textAlign = TextAlign.Center, style = readoutStyle,
                                 color = balanceColor(net))
                         }
                     }

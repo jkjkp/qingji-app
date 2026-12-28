@@ -22,8 +22,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cn.jkp.qingji.data.ledger.LedgerCategoryEntity
 import cn.jkp.qingji.data.ledger.LedgerInput
 import cn.jkp.qingji.domain.ledger.occurredTime
@@ -58,8 +60,10 @@ internal fun LedgerEditor(
         OutlinedTextField(
             value = amount, onValueChange = onAmount,
             label = { Text("金额（元）") },
-            prefix = { Text("¥") },
-            textStyle = MaterialTheme.typography.headlineSmall,
+            prefix = {
+                Text("¥", style = MaterialTheme.typography.headlineSmall, fontSize = 17.sp, fontWeight = FontWeight.Normal)
+            },
+            textStyle = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
             modifier = Modifier.fillMaxWidth().focusRequester(amountFocus).dismissKeyboardOutside(),
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

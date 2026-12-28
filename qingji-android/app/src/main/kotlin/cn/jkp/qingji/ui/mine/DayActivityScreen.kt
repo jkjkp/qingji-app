@@ -25,10 +25,11 @@ import cn.jkp.qingji.data.activity.DayItem
 import cn.jkp.qingji.domain.activity.ActivityKind
 import cn.jkp.qingji.domain.activity.heatScopeKinds
 import cn.jkp.qingji.domain.activity.heatmapRange
-import cn.jkp.qingji.domain.ledger.money
+import cn.jkp.qingji.domain.ledger.displayMoney
 import cn.jkp.qingji.requireAppContainer
 import cn.jkp.qingji.ui.components.DateStepButton
 import cn.jkp.qingji.ui.components.QingjiBackButton
+import cn.jkp.qingji.ui.components.QingjiAmount
 import cn.jkp.qingji.ui.components.QingjiChip
 import cn.jkp.qingji.ui.components.QingjiTopBar
 import cn.jkp.qingji.ui.components.qingjiChipColors
@@ -195,9 +196,11 @@ private fun TimelineRow(row: DayItem, zone: ZoneId, first: Boolean, last: Boolea
                     style = type.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis,
                     color = if (row.canOpen) colors.onSurface else muted)
                 content?.amountFen?.let { amount ->
-                    Text((if (amount < 0) "−¥" else "+¥") + money(amount.absoluteValue),
-                        style = type.titleMedium,
-                        color = if (!row.canOpen) muted else if (amount < 0) expenseColor() else incomeColor())
+                    QingjiAmount(
+                        (if (amount < 0) "−¥" else "+¥") + displayMoney(amount.absoluteValue),
+                        type.titleMedium,
+                        if (!row.canOpen) muted else if (amount < 0) expenseColor() else incomeColor(),
+                    )
                 }
             }
             if (content != null) {

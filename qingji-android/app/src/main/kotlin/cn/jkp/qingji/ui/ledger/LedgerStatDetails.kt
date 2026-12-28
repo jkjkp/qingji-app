@@ -12,6 +12,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cn.jkp.qingji.data.ledger.*
 import cn.jkp.qingji.domain.ledger.*
+import cn.jkp.qingji.ui.components.QingjiAmount
 import cn.jkp.qingji.ui.theme.QingjiSpacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -63,7 +64,7 @@ internal fun StatEntry(
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             itemVerticalAlignment = Alignment.CenterVertically) {
             Text(entry.title ?: text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(balanceText(amount), style = MaterialTheme.typography.titleSmall, color = balanceColor(amount))
+            QingjiAmount(balanceText(amount), MaterialTheme.typography.titleSmall, balanceColor(amount))
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {

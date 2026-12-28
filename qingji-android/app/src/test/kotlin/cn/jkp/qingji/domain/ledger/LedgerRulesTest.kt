@@ -16,6 +16,16 @@ class LedgerRulesTest {
             assertThrows(IllegalArgumentException::class.java) { parseAmountFen(bad) }
         }
     }
+    @Test fun displayMoneyGroupsThousandsButKeepsRawMoney() {
+        assertEquals("0.00", displayMoney(0))
+        assertEquals("12.34", displayMoney(1234))
+        assertEquals("1,234.56", displayMoney(123456))
+        assertEquals("1,234,567.89", displayMoney(123456789))
+        assertEquals("-1,234,567.89", displayMoney(-123456789))
+        assertEquals("92,233,720,368,547,758.07", displayMoney(Long.MAX_VALUE))
+        // 原始值仍无分隔符，输入、备份和模型口径不受展示格式影响。
+        assertEquals("1234567.89", money(123456789))
+    }
     @Test fun occurredTimeRequiresDateAndMinute() {
         val zone = ZoneId.of("Asia/Shanghai")
         assertEquals(0L, occurredTime("1970-01-01", "08:00", zone))

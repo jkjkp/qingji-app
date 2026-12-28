@@ -12,7 +12,11 @@ class BalanceWordingTest {
     }
 
     @Test fun overspendTurnsNegative() {
-        assertEquals("−¥5520.00", balanceText(-552000))
+        assertEquals("−¥5,520.00", balanceText(-552000))
+    }
+
+    @Test fun largeBalanceKeepsGrouping() {
+        assertEquals("+¥1,234,567.89", balanceText(123456789))
     }
 
     @Test fun evenMonthCarriesNoSign() {

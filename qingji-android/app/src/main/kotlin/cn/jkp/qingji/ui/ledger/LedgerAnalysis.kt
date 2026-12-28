@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import cn.jkp.qingji.data.ledger.*
 import cn.jkp.qingji.domain.ledger.*
+import cn.jkp.qingji.ui.components.QingjiAmount
 import cn.jkp.qingji.ui.theme.expenseColor
 import cn.jkp.qingji.ui.theme.incomeColor
 import kotlin.math.absoluteValue
@@ -46,7 +47,7 @@ internal fun LedgerAnalysis(
                     val peak = rows.maxOf { it.amount.absoluteValue }.coerceAtLeast(1)
                     categoryPreview(rows, expanded).forEach { row ->
                         val value = row.amount
-                        val text = if (value < 0) balanceText(value) else "¥${money(value)}"
+                        val text = if (value < 0) balanceText(value) else "¥${displayMoney(value)}"
                         val share = if (afterRefunds) null else percentage(value, stats.total.expense)
                         AnalysisBar(row.name, text, share, value.absoluteValue.toFloat() / peak,
                             if (value < 0) incomeColor() else expenseColor(), "category-${row.id}") {
@@ -67,7 +68,7 @@ internal fun LedgerAnalysis(
                 val peak = stats.weekdays.maxOf { it.average ?: 0L }.coerceAtLeast(1)
                 stats.weekdays.forEach { item ->
                     val day = item.day.value
-                    val text = item.average?.let { "¥${money(it)}" } ?: "—"
+                    val text = item.average?.let { "¥${displayMoney(it)}" } ?: "—"
                     AnalysisBar(weekdayName(day), text, if (item.count == 0L) "未覆盖" else "${item.count} 天",
                         (item.average ?: 0L).toFloat() / peak, expenseColor(), "weekday-$day", item.total > 0) {
                         onDetails(BillSlice.WEEKDAY, day.toLong())
@@ -114,7 +115,7 @@ private fun AnalysisBar(
                 secondary?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(amount, style = MaterialTheme.typography.labelLarge, color = color)
+                QingjiAmount(amount, MaterialTheme.typography.labelLarge, color)
             }
         }
         Box(Modifier.fillMaxWidth().height(6.dp).clip(shape).background(MaterialTheme.colorScheme.onSurface.copy(alpha = .07f))) {

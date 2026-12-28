@@ -228,7 +228,8 @@ private fun EntryAmount(state: TextFieldState, income: Boolean, enabled: Boolean
         lineLimits = TextFieldLineLimits.SingleLine,
         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "金额（元）" }.ledgerField(viewport),
         textStyle = MaterialTheme.typography.headlineSmall.copy(
-            fontSize = 32.sp, lineHeight = 42.sp, fontWeight = FontWeight.SemiBold, color = color, textAlign = TextAlign.Center,
+            fontSize = 32.sp, lineHeight = 42.sp, fontWeight = FontWeight.SemiBold, color = color,
+            textAlign = TextAlign.Center, fontFeatureSettings = "tnum",
         ),
         cursorBrush = SolidColor(color),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
@@ -239,7 +240,7 @@ private fun EntryAmount(state: TextFieldState, income: Boolean, enabled: Boolean
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("¥", fontSize = 21.sp, color = color, fontWeight = FontWeight.Medium)
+                Text("¥", fontSize = 22.sp, color = color, fontWeight = FontWeight.Normal)
                 Box(Modifier.weight(1f, fill = false).width(IntrinsicSize.Min).widthIn(min = 22.dp)) { field() }
                 QingjiIcon(ActionIcon.Edit, size = 16.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }

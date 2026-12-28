@@ -73,7 +73,15 @@ internal val Typography.smallMetadata: TextStyle
     get() = labelSmall.copy(fontWeight = FontWeight.Normal)
 
 internal val Typography.amountRow: TextStyle
-    get() = bodyLarge.copy(fontWeight = FontWeight.Medium)
+    get() = bodyLarge.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
+
+/** 账单三栏汇总金额：16sp SemiBold，等宽数字；符号缩放见 QingjiAmount。 */
+internal val Typography.amountSummary: TextStyle
+    get() = titleMedium.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+
+/** 统计页概览金额：20sp SemiBold，等宽数字。 */
+internal val Typography.amountOverview: TextStyle
+    get() = barTitle.copy(fontFeatureSettings = "tnum")
 
 internal fun Typography.calendarDate(today: Boolean): TextStyle =
     if (today) titleSmall else titleSmall.copy(fontWeight = FontWeight.Normal)

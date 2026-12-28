@@ -1,6 +1,6 @@
 package cn.jkp.qingji.ui.ledger
 
-import cn.jkp.qingji.domain.ledger.money
+import cn.jkp.qingji.domain.ledger.displayMoney
 
 /**
  * 结余 = 收入 − 支出，符号自己说明方向：正数是这个月剩下的，负数是花超的。
@@ -10,7 +10,7 @@ import cn.jkp.qingji.domain.ledger.money
  * 名字只出现一次，方向交给正负号。
  */
 internal fun balanceText(value: Long): String = when {
-    value > 0 -> "+¥${money(value)}"
-    value < 0 -> "−¥${money(-value)}"
-    else -> "¥${money(0)}"
+    value > 0 -> "+¥${displayMoney(value)}"
+    value < 0 -> "−¥${displayMoney(-value)}"
+    else -> "¥${displayMoney(0)}"
 }
