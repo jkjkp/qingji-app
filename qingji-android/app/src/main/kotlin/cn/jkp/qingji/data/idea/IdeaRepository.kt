@@ -12,6 +12,7 @@ import cn.jkp.qingji.data.activity.change
 import cn.jkp.qingji.data.activity.excerpt
 import cn.jkp.qingji.domain.time.SystemTimeProvider
 import cn.jkp.qingji.domain.time.TimeProvider
+import cn.jkp.qingji.domain.idea.normalizeIdeaTitle
 import cn.jkp.qingji.domain.idea.normalizeTagName
 import cn.jkp.qingji.domain.idea.validateContent
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +26,7 @@ data class IdeaInput(
     val occurredTime: Long,
     val tagIds: Set<Long>,
     val newTags: List<String>,
+    val title: String? = null,
 )
 
 data class IdeaWithTags(val idea: IdeaEntity, val tags: List<IdeaTagAssignment>)
@@ -61,11 +63,12 @@ class IdeaRepository(
         validateContent(input.content)
         val old = id?.let { requireNotNull(ideas.find(it)) { "想法已不存在" } }
         require(old == null || !old.isDeleted) { "想法已删除" }
+        val title = normalizeIdeaTitle(input.title)
         val now = time.nowMillis()
         val ideaId = if (old == null) {
             ideas.insert(
                 IdeaEntity(
-                    content = input.content, occurredTime = input.occurredTime,
+                    content = input.content, title = title, occurredTime = input.occurredTime,
                     createTime = now, updateTime = now,
                 ),
             )
@@ -73,7 +76,7 @@ class IdeaRepository(
             check(
                 ideas.update(
                     old.copy(
-                        content = input.content, occurredTime = input.occurredTime,
+                        content = input.content, title = title, occurredTime = input.occurredTime,
                         updateTime = maxOf(now, old.updateTime),
                     ),
                 ) == 1,
@@ -122,6 +125,7 @@ class IdeaRepository(
         val assigned = tags.assignments(ideaId)
         val changes = buildList {
             if (old == null) return@buildList
+            change("标题", old.title, title)
             change("正文", old.content, input.content)
             change("时间", activityStamp(old.occurredTime), activityStamp(input.occurredTime))
             val added = assigned.filter { it.tagId !in current }
@@ -130,17 +134,24 @@ class IdeaRepository(
             if (removed.isNotEmpty()) add("移除标签 " + removed.joinToString("、") { it.name }.excerpt())
         }
         activity.record(ActivityKind.IDEA, if (old == null) ActivityAction.CREATE else ActivityAction.UPDATE,
-            ideaId, ideaSnapshot(input.content, assigned, changes))
+            ideaId, ideaSnapshot(title, input.content, assigned, changes))
         ideaId
     }
 
-    private fun ideaSnapshot(content: String, assigned: List<IdeaTagAssignment>, changes: List<String> = emptyList()) =
-        ActivitySnapshot(content.excerpt(), labels = assigned.take(4).map { it.name.excerpt(24) }, changes = changes)
+    /** 有标题时标题作主行、正文作补充；无标题保持一致，旧活动快照可继续展示。 */
+    private fun ideaSnapshot(
+        title: String?, content: String, assigned: List<IdeaTagAssignment>, changes: List<String> = emptyList(),
+    ) = ActivitySnapshot(
+        (title ?: content).excerpt(),
+        detail = title?.let { content.excerpt() }.orEmpty(),
+        labels = assigned.take(4).map { it.name.excerpt(24) },
+        changes = changes,
+    )
 
     internal val deletions by lazy {
         db.deletionStore(
             DeleteKind.Idea, ideas::forDeletion, IdeaEntity::id,
-            title = IdeaEntity::content,
+            title = { it.title ?: it.content },
             impact = { "删除后将从想法列表和搜索结果中移除，保留标签。" },
             remove = { row, minimum -> deleteRow(row, minimum).token },
             restore = { id, token -> restoreRow(DeletedIdea(id, token)) },
@@ -173,7 +184,7 @@ class IdeaRepository(
         val id = old.id
         val token = maxOf(minimum, time.nowMillis(), Math.addExact(old.updateTime, 1))
         check(ideas.markDeleted(id, token) == 1)
-        activity.record(ActivityKind.IDEA, ActivityAction.DELETE, id, ideaSnapshot(old.content, tags.assignments(id)))
+        activity.record(ActivityKind.IDEA, ActivityAction.DELETE, id, ideaSnapshot(old.title, old.content, tags.assignments(id)))
         return DeletedIdea(id, token)
     }
 

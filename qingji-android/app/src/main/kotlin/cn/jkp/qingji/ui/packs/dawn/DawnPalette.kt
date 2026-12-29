@@ -89,11 +89,12 @@ internal object DawnPalette {
     val ToastLightBorder = Color(0x1FFFFFFF)
     val ToastDarkBorder = Color(0x2EFFFFFF)
 
-    // 底部导航与顶部分段器的两级明度差轨道与单一滑动胶囊色阶
-    val NavTrackLight = Color(0xD9EAECEF)
+    // 底部导航与顶部分段器的两级明度差轨道与单一滑动胶囊色阶。
+    // 导航胶囊带 4dp elevation 阴影，轨道色必须是与画布混合后的不透明等效色，否则阴影会从半透明轨道透出压暗整条胶囊。
+    val NavTrackLight = Color(0xFFEBEDF0)
     val NavPillLight = Color(0xFFFFFFFF)
     val NavPillBorderLight = Color(0x14000000)
-    val NavTrackDark = Color(0xF013151C)
+    val NavTrackDark = Color(0xFF13151C)
     val NavPillDark = Color(0xFF282D3B)
     val NavPillBorderDark = Color(0x26FFFFFF)
 

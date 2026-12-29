@@ -84,7 +84,14 @@ class DraftCorrectionTest {
         val entry = JSONObject().put("title", "午饭").put("note", "楼下")
         assertEquals(mapOf("title" to "晚饭"), draftPatch("entry",entry,"标题改成晚饭",now)?.fields)
         assertEquals(mapOf("note" to "海底捞"), draftPatch("entry",entry,"备注改为海底捞",now)?.fields)
-        assertNull(draftPatch("idea",empty,"标题改为晚饭",now))
+        assertEquals(mapOf("title" to "晚饭"), draftPatch("idea",empty,"标题改为晚饭",now)?.fields)
+    }
+
+    @Test fun ideaCanCorrectTitleAndContentOnly() {
+        val idea = JSONObject().put("title", "旧标题").put("content", "正文")
+        assertEquals(mapOf("title" to "新标题"), draftPatch("idea", idea, "标题改为新标题", now)?.fields)
+        assertEquals(mapOf("content" to "新正文"), draftPatch("idea", idea, "内容改成新正文", now)?.fields)
+        assertNull(draftPatch("idea", idea, "分类改成餐饮", now))
     }
 
     @Test fun amountAndCategoryKeepTheOtherFields() {

@@ -142,7 +142,7 @@ object StructuredTurnSupport {
     ): Boolean {
         val rows = (0 until minOf(items.length(), 10)).mapNotNull { i ->
             val item = items.optJSONObject(i) ?: return@mapNotNull null
-            val text = item.optString("content").ifBlank { item.recordName() }.trim()
+            val text = item.optString("title").ifBlank { item.optString("content") }.ifBlank { item.recordName() }.trim()
             if (text.isBlank()) return@mapNotNull null
             val tags = item.optJSONArray("tags")?.let { array ->
                 (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }.joinToString("、")

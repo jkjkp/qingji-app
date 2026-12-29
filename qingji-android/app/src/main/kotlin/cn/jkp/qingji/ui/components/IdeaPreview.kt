@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import cn.jkp.qingji.ui.theme.QingjiSpacing
 import cn.jkp.qingji.ui.theme.metadata
 import cn.jkp.qingji.ui.theme.smallMetadata
@@ -30,10 +31,11 @@ internal fun IdeaPreview(
     tags: List<PreviewTag>,
     content: AnnotatedString,
     selected: Boolean = false,
+    title: AnnotatedString? = null,
 ) {
     val typography = MaterialTheme.typography
     val fontScale = LocalDensity.current.fontScale
-    // 默认 20dp 信息行和两行 24dp 正文。短文连同信息行一起居中。
+    // 默认 20dp 信息行和两行 24dp 正文；有标题时标题与正文各占一行，卡片仍保持 96dp 等高。
     val contentHeight = (20.dp + 24.dp * PreviewLines) * fontScale + QingjiSpacing.GapXs
     OutlinedCard(
         modifier = Modifier.fillMaxWidth(),
@@ -48,10 +50,16 @@ internal fun IdeaPreview(
             verticalArrangement = Arrangement.spacedBy(QingjiSpacing.GapXs, Alignment.CenterVertically),
         ) {
             IdeaMetadata(tags, time)
+            if (title != null) Text(
+                text = title,
+                style = typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Text(
                 text = content,
                 style = typography.bodyLarge,
-                maxLines = PreviewLines,
+                maxLines = if (title != null) 1 else PreviewLines,
                 overflow = TextOverflow.Ellipsis,
             )
         }

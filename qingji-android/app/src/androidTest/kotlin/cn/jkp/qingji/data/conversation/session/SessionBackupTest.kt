@@ -6,6 +6,8 @@ import androidx.test.core.app.ApplicationProvider
 import cn.jkp.qingji.data.conversation.TurnRepository
 import cn.jkp.qingji.data.database.QingjiDatabase
 import cn.jkp.qingji.data.database.SessionBackup
+import cn.jkp.qingji.data.idea.IdeaInput
+import cn.jkp.qingji.data.idea.IdeaRepository
 import cn.jkp.qingji.data.ledger.LedgerInput
 import cn.jkp.qingji.data.ledger.LedgerRepository
 import kotlinx.coroutines.flow.first
@@ -35,6 +37,7 @@ class SessionBackupTest {
             val ledger = LedgerRepository(db)
             val category = ledger.addCategory("午饭")
             val id = ledger.save(null, LedgerInput("expense", false, "100", category, "店名", 1, "晚饭"))
+            val ideaId = IdeaRepository(db).save(null, IdeaInput("旧想法正文", 1, emptySet(), emptyList(), "旧想法标题"))
             var scope = "想法"
             var interrupt = true
             val service = SessionBackup(db, {
@@ -46,7 +49,7 @@ class SessionBackupTest {
             val bytes = ByteArrayOutputStream()
             service.export(bytes)
             val json = bytes.toString("UTF-8")
-            assertEquals(3, JSONObject(json).getInt("schemaVersion"))
+            assertEquals(4, JSONObject(json).getInt("schemaVersion"))
             assertFalse(json.contains("session_index"))
             assertFalse(json.contains("llm_key_"))
             turns.clear()
@@ -57,7 +60,7 @@ class SessionBackupTest {
             turns.checkpoint(second, "terminal")
             scope = "待办"
             for (bad in listOf(json.replace("第一段", "破坏"), json.dropLast(3),
-                json.replace("\"schemaVersion\":3", "\"schemaVersion\":99"))) {
+                json.replace("\"schemaVersion\":4", "\"schemaVersion\":99"))) {
                 assertTrue(runCatching { service.restore(bad.byteInputStream()) }.isFailure)
                 assertEquals("另一份", turns.sessions().first().single().title)
                 assertEquals("待办", scope)
@@ -79,14 +82,21 @@ class SessionBackupTest {
             assertEquals("午饭", ledger.observeCategories().first().single().name)
             assertEquals("晚饭", ledger.findEntry(id)?.title)
             assertEquals("店名", ledger.findEntry(id)?.note)
+            assertEquals("旧想法标题", db.ideas().find(ideaId)?.title)
 
             val legacy = JSONObject(json).put("schemaVersion", 2)
             val tasks = legacy.getJSONObject("tables").getJSONArray("task")
             val columns = tasks.getJSONArray(0)
             val index = (0 until columns.length()).single { columns.getString(it) == "reminder_plan" }
             for (i in 0 until tasks.length()) tasks.getJSONArray(i).remove(index)
+            val legacyIdeas = legacy.getJSONObject("tables").getJSONArray("idea")
+            val ideaColumns = legacyIdeas.getJSONArray(0)
+            val ideaTitle = (0 until ideaColumns.length()).single { ideaColumns.getString(it) == "title" }
+            for (i in 0 until legacyIdeas.length()) legacyIdeas.getJSONArray(i).remove(ideaTitle)
             service.restore(legacy.toString().byteInputStream())
             assertEquals("晚饭", ledger.findEntry(id)?.title)
+            assertNull(db.ideas().find(ideaId)?.title)
+            assertEquals("旧想法正文", db.ideas().find(ideaId)?.content)
             legacy.put("schemaVersion", 1)
             val rows = legacy.getJSONObject("tables").getJSONArray("ledger_entry")
             val header = rows.getJSONArray(0)

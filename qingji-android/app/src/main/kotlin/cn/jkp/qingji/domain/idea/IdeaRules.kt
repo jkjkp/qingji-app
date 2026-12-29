@@ -11,6 +11,9 @@ fun validateContent(content: String) {
     require(content.trim().isNotEmpty()) { "想法内容不能为空" }
 }
 
+/** 标题选填，保存前去掉首尾空白；只有空白时视为未填写。 */
+fun normalizeIdeaTitle(raw: String?): String? = raw?.trim()?.ifEmpty { null }
+
 fun normalizeTagName(raw: String): String {
     val name = raw.trim()
     require(name.isNotEmpty()) { "标签名称不能为空" }

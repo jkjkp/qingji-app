@@ -77,7 +77,7 @@ class KeyboardDismissTest : KeyboardTouchFixture() {
 
     @Test fun ideaWhitespaceDismissesButTagOpensImmediately() {
         show {
-            IdeaEditor(true, "", SystemTimeProvider.nowMillis(), emptyList(), emptyList(), false, {}, {}, Modifier.fillMaxSize())
+            IdeaEditor(true, "", "", SystemTimeProvider.nowMillis(), emptyList(), emptyList(), false, {}, {}, Modifier.fillMaxSize())
         }
         val body = action("想法内容")
         body.ime(true)

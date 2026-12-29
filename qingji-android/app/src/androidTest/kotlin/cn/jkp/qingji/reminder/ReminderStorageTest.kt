@@ -79,6 +79,10 @@ class ReminderStorageTest {
             assertEquals("取拍子", repo.findActive(id)?.title)
             assertEquals(true, repo.findActive(old)?.startReminder)
             for (i in 0 until rows.length()) rows.getJSONArray(i).remove(column)
+            val ideas = data.getJSONObject("tables").getJSONArray("idea")
+            val ideaHeader = ideas.getJSONArray(0)
+            val ideaTitle = (0 until ideaHeader.length()).single { ideaHeader.getString(it) == "title" }
+            for (i in 0 until ideas.length()) ideas.getJSONArray(i).remove(ideaTitle)
             data.put("schemaVersion", 2).put("settings", "{}")
             backup.restore(data.toString().byteInputStream())
             assertEquals("", restored)

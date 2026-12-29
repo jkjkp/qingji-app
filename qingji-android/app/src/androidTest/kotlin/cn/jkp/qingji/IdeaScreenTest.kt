@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso.closeSoftKeyboard
@@ -84,6 +85,81 @@ class IdeaScreenTest {
                 compose.onNodeWithText(long, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top)
             compose.onNodeWithText(long).performClick()
             compose.onNode(hasSetTextAction() and hasText(long)).assertExists()
+        } finally { db.close() }
+    }
+
+    @Test fun titledPreviewKeepsCompactHeightWithSingleLineTitleAndBody() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, QingjiDatabase::class.java).build()
+        val repo = IdeaRepository(db)
+        val title = "年度阅读计划"
+        val body = "第一行正文\n第二行正文\n第三行正文"
+        try {
+            runBlocking { repo.save(null, IdeaInput(body, SystemTimeProvider.nowMillis(), emptySet(), emptyList(), title)) }
+            compose.setContent { QingjiTheme { IdeaScreen(suppliedRepository = repo) } }
+            compose.waitUntil(5000) { compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
+            if (compose.density.fontScale == 1f) compose.onNodeWithText(title).assertHeightIsEqualTo(96.dp)
+            val titleBounds = compose.onNodeWithText(title, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val bodyBounds = compose.onNodeWithText(body, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            assertTrue(titleBounds.bottom <= bodyBounds.top)
+            val layout = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(body, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layout)) }
+            assertEquals(1, layout.single().lineCount)
+            assertTrue(layout.single().isLineEllipsized(0))
+        } finally { db.close() }
+    }
+
+    @Test fun titleCanBeEnteredEditedAndCleared() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, QingjiDatabase::class.java).build()
+        val repo = IdeaRepository(db)
+        val restore = StateRestorationTester(compose)
+        try {
+            restore.setContent { QingjiTheme { IdeaScreen(suppliedRepository = repo) } }
+            compose.onNodeWithContentDescription("新增想法").performClick()
+            compose.onNodeWithContentDescription("想法标题").performTextInput("夏天的计划")
+            compose.onNodeWithContentDescription("想法内容").performTextInput("去海边看日落")
+            closeSoftKeyboard()
+            restore.emulateSavedInstanceStateRestore()
+            compose.onNodeWithContentDescription("想法标题").assertTextEquals("夏天的计划")
+            compose.onNodeWithContentDescription("想法内容").assertTextEquals("去海边看日落")
+            compose.onNodeWithText("保存").performClick()
+            compose.waitUntil(5000) {
+                compose.onAllNodesWithContentDescription("新增想法").fetchSemanticsNodes().isNotEmpty() &&
+                    compose.onAllNodesWithText("夏天的计划").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals("夏天的计划", runBlocking { repo.observeIdeas().first().single().idea.title })
+            compose.onNodeWithText("夏天的计划").performClick()
+            compose.onNodeWithContentDescription("想法标题").performTextReplacement("")
+            closeSoftKeyboard()
+            compose.onNodeWithText("保存").performClick()
+            compose.waitUntil(5000) {
+                compose.onAllNodesWithContentDescription("新增想法").fetchSemanticsNodes().isNotEmpty() &&
+                    compose.onAllNodesWithText("夏天的计划").fetchSemanticsNodes().isEmpty()
+            }
+            assertEquals(null, runBlocking { repo.observeIdeas().first().single().idea.title })
+            assertEquals("去海边看日落", runBlocking { repo.observeIdeas().first().single().idea.content })
+        } finally { db.close() }
+    }
+
+    @Test fun editorTitleIsLargerAndSeparatedFromBodyByDivider() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, QingjiDatabase::class.java).build()
+        val repo = IdeaRepository(db)
+        try {
+            compose.setContent { QingjiTheme { IdeaScreen(suppliedRepository = repo) } }
+            compose.onNodeWithContentDescription("新增想法").performClick()
+            compose.onNodeWithContentDescription("想法标题").performTextInput("租房合同")
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithContentDescription("想法标题")
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+            assertEquals(20.sp, layouts.single().layoutInput.style.fontSize)
+            val title = compose.onNodeWithContentDescription("想法标题").fetchSemanticsNode().boundsInRoot
+            val divider = compose.onNodeWithTag("ideaTitleDivider", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val body = compose.onNodeWithContentDescription("想法内容").fetchSemanticsNode().boundsInRoot
+            assertTrue(title.bottom <= divider.top)
+            assertTrue(body.top - divider.bottom >= with(compose.density) { 12.dp.toPx() } - 1f)
         } finally { db.close() }
     }
 

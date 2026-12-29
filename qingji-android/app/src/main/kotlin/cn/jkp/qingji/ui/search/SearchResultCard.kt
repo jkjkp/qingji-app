@@ -43,7 +43,7 @@ internal fun SearchResultRow(
     val ledger = item.kind == SearchKind.LEDGER
     val primary = when {
         ledger && title.text.isBlank() -> item.snippet ?: SearchText(item.categoryName, item.categoryHighlights)
-        item.kind == SearchKind.IDEA -> item.snippet ?: title
+        item.kind == SearchKind.IDEA && title.text.isBlank() -> item.snippet ?: title
         else -> title
     }
     val preview = primary.taskPreview()
@@ -82,7 +82,7 @@ internal fun SearchResultRow(
                 type.amountRow, if (item.income) incomeColor() else expenseColor(),
             )
         }
-        if (item.kind == SearchKind.TODO || (ledger && title.text.isNotBlank())) item.snippet?.taskPreview()?.let {
+        if (item.kind == SearchKind.TODO || ((ledger || item.kind == SearchKind.IDEA) && title.text.isNotBlank())) item.snippet?.taskPreview()?.let {
             Text(highlighted(it.text, it.highlights, colors.tertiary), color = colors.onSurfaceVariant,
                 style = type.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }

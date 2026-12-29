@@ -12,6 +12,12 @@ class IdeaRulesTest {
         try { validateContent(" \n\t "); throw AssertionError("blank content accepted") } catch (_: IllegalArgumentException) { }
     }
 
+    @Test fun titleIsOptionalTrimmedAndBlankBecomesNull() {
+        assertEquals("标题", normalizeIdeaTitle("  标题 "))
+        assertEquals(null, normalizeIdeaTitle("   "))
+        assertEquals(null, normalizeIdeaTitle(null))
+    }
+
     @Test fun tagNamesTrimAndRejectBlank() {
         assertEquals("生活", normalizeTagName(" 生活 "))
         try { normalizeTagName("   "); throw AssertionError("blank tag accepted") } catch (_: IllegalArgumentException) { }

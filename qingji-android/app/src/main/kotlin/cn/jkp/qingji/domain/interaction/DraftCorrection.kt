@@ -113,7 +113,7 @@ internal fun draftPatch(
         if (key in when (kind) {
                 "entry" -> setOf("category","title","note")
                 "task" -> setOf("title","note")
-                else -> setOf("content")
+                else -> setOf("title","content")
             }) return field(key, renamed.groupValues[2].trim())
     }
     if (kind == "entry") {

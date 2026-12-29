@@ -60,6 +60,32 @@ class IdeaDatabaseTest {
         } finally { db.close() }
     }
 
+    @Test fun titleIsOptionalSearchableAndSummarized() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, QingjiDatabase::class.java).build()
+        var now = 1000L
+        val repo = IdeaRepository(db, TimeProvider { now })
+        try {
+            val titled = repo.save(null, IdeaInput("正文内容", 100, emptySet(), emptyList(), "  年度书单  "))
+            val plain = repo.save(null, IdeaInput("只有正文的想法", 200, emptySet(), emptyList(), "   "))
+            assertEquals("年度书单", repo.observeIdeas().first().first { it.idea.id == titled }.idea.title)
+            assertEquals(null, repo.observeIdeas().first().first { it.idea.id == plain }.idea.title)
+            // 列表内搜索同时命中标题和正文。
+            assertEquals(listOf(titled), repo.observeIdeas("书单").first().map { it.idea.id })
+            assertEquals(listOf(plain), repo.observeIdeas("只有正文").first().map { it.idea.id })
+            // 删除摘要优先使用标题，无标题退回正文。
+            val titledPlan = repo.deletions.prepare(linkedSetOf(titled))
+            assertEquals(listOf("年度书单"), titledPlan.samples)
+            assertEquals(listOf("只有正文的想法"), repo.deletions.prepare(linkedSetOf(plain)).samples)
+
+            now = 1100
+            repo.save(titled, IdeaInput("正文内容", 100, emptySet(), emptyList(), "新的标题"))
+            assertEquals("新的标题", repo.observeIdeas().first().first { it.idea.id == titled }.idea.title)
+            repo.save(titled, IdeaInput("正文内容", 100, emptySet(), emptyList(), ""))
+            assertEquals(null, repo.observeIdeas().first().first { it.idea.id == titled }.idea.title)
+        } finally { db.close() }
+    }
+
     @Test fun invalidInputsLeaveNoPartialWrites() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, QingjiDatabase::class.java).build()

@@ -65,11 +65,7 @@ private fun SessionState.targetOptions(turn: SessionTurn, request: JSONArray, ca
     val rows = pending.rows
     require(pending.turn.detachedDraft && rows.size in 2..3 && memory.rows(card).size == rows.size)
     val kind = rows.first().targetType
-    val field = when (kind) {
-        "task", "entry" -> "title"
-        "idea" -> "content"
-        else -> throw IllegalArgumentException()
-    }
+    if (kind !in setOf("task", "entry", "idea")) throw IllegalArgumentException()
     // 投影可能因窗口上限只留下整批中的两项，不能把它们误标为“全部”。
     val subjects = context.getJSONArray("recentSubjects")
     val visible = List(subjects.length()) { subjects.getJSONObject(it) }
@@ -85,6 +81,8 @@ private fun SessionState.targetOptions(turn: SessionTurn, request: JSONArray, ca
         require(fact.exactLong("messageId") == card.messageId && fact.exactLong("revision") == card.revision.toLong())
         require(fact.opt("decision") == card.decisionStatus && fact.opt("status") == row.status &&
             fact.opt("suspended") == false && fact.opt("operation") == row.tool && fact.opt("kind") == kind)
+        // 想法优先用标题当选项标签；无标题或旧卡退回原文。
+        val field = if (kind == "idea" && payload.getJSONObject("after").optString("title").isBlank()) "content" else "title"
         val label = requireNotNull(fact.getJSONObject("fields").opt(field) as? String)
         require(label == payload.getJSONObject("after").opt(field))
         val key = "item_" + row.id

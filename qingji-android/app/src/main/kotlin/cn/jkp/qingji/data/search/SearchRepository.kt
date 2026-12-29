@@ -112,12 +112,12 @@ class SearchRepository(
         val category = row.categoryName.orEmpty()
         val title = when (kind) {
             SearchKind.TODO, SearchKind.LEDGER -> row.title.orEmpty()
-            SearchKind.IDEA -> ""
+            SearchKind.IDEA -> row.title.orEmpty()
         }
         val snippet = when (kind) {
             SearchKind.TODO, SearchKind.LEDGER -> note.takeIf { it.isNotBlank() }?.let { SearchSnippets.snippet(it, needles) }
             SearchKind.IDEA -> {
-                val content = row.title.orEmpty()
+                val content = row.snippet.orEmpty()
                 if (criteria.filters.ideaTags != null && content.length > SearchSnippets.SHORT_PREVIEW_LENGTH) {
                     // 展平空行，缩短前文，保证大字下两行内也能看见命中词。
                     SearchSnippets.snippet(content.replace('\n', ' ').replace('\r', ' '), needles, leading = 8)
@@ -127,7 +127,7 @@ class SearchRepository(
         val fields = when (kind) {
             SearchKind.TODO -> listOf(title, note)
             SearchKind.LEDGER -> listOf(title, note, category)
-            SearchKind.IDEA -> listOf(row.title.orEmpty()) + tags.map { it.name }
+            SearchKind.IDEA -> listOf(row.title.orEmpty(), row.snippet.orEmpty()) + tags.map { it.name }
         }
         val matchedVia = criteria.terms.firstNotNullOfOrNull { term ->
             if (fields.any { it.contains(term.word, ignoreCase = true) }) null

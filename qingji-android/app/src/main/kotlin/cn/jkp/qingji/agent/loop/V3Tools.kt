@@ -156,7 +156,7 @@ private fun shortUsage(name: String, original: String): String = when (name) {
     "calculate_time" -> "按用户消息日期或给定时间偏移。"
     "propose_task" -> "新增待办，YYYY-MM-DD 和 HH:mm。"
     "propose_entry" -> "记账，金额元，type=income/expense。"
-    "propose_idea" -> "记想法，标签逗号分隔。"
+    "propose_idea" -> "记想法，标题可选，标签逗号分隔。"
     "propose_label" -> "管理类别或标签。"
     "propose_edit" -> "修改已存记录，kind=task/entry/idea。"
     "propose_delete" -> "删除已存记录，kind=task/entry/idea。"

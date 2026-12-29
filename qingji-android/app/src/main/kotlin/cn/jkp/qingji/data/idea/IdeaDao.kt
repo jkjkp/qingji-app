@@ -18,8 +18,8 @@ interface IdeaDao {
     @Query("SELECT * FROM idea WHERE is_deleted = 0 ORDER BY occurred_time DESC, id DESC")
     fun observeActive(): Flow<List<IdeaEntity>>
 
-    /** Exact substring search; instr avoids treating user input as LIKE wildcards. */
-    @Query("SELECT * FROM idea WHERE is_deleted = 0 AND instr(content, :query) > 0 ORDER BY occurred_time DESC, id DESC")
+    /** Exact substring search in content or title; instr avoids treating user input as LIKE wildcards. */
+    @Query("SELECT * FROM idea WHERE is_deleted = 0 AND (instr(content, :query) > 0 OR instr(IFNULL(title, ''), :query) > 0) ORDER BY occurred_time DESC, id DESC")
     fun observeSearch(query: String): Flow<List<IdeaEntity>>
 
     @Query("SELECT COUNT(*) FROM idea WHERE is_deleted = 0") fun observeCount(): Flow<Int>

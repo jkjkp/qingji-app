@@ -13,6 +13,7 @@ import cn.jkp.qingji.data.database.MIGRATION_3_4
 import cn.jkp.qingji.data.database.MIGRATION_4_5
 import cn.jkp.qingji.data.database.MIGRATION_5_6
 import cn.jkp.qingji.data.database.MIGRATION_6_7
+import cn.jkp.qingji.data.database.MIGRATION_16_17
 import cn.jkp.qingji.data.database.QingjiDatabase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -73,9 +74,38 @@ class IdeaMigrationTest {
         }
     }
 
+    @Test fun upgradesV16AddingOptionalTitleWithoutChangingIdeas() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "test-idea-title-migration-${UUID.randomUUID()}.db"
+        createLegacy(context, name, 16) { legacy ->
+            legacy.execSQL("INSERT INTO idea (id, content, occurred_time, is_deleted, delete_time, create_time, update_time) VALUES (5, '旧想法', 1500, 0, NULL, 100, 1500)")
+        }
+        var db = open(context, name)
+        try {
+            val old = requireNotNull(db.ideas().find(5))
+            assertEquals("旧想法", old.content)
+            assertEquals(null, old.title)
+            val repo = IdeaRepository(db)
+            val id = repo.save(null, IdeaInput("正文", 2000, emptySet(), emptyList(), "  标题  "))
+            assertEquals("标题", requireNotNull(db.ideas().find(id)).title)
+            repo.save(id, IdeaInput("正文", 2000, emptySet(), emptyList(), "   "))
+            assertEquals(null, requireNotNull(db.ideas().find(id)).title)
+            MIGRATION_16_17.migrate(db.openHelper.writableDatabase)
+            db.close()
+            db = open(context, name)
+            assertEquals("旧想法", requireNotNull(db.ideas().find(5)).content)
+            assertEquals(null, requireNotNull(db.ideas().find(5)).title)
+            assertEquals("正文", requireNotNull(db.ideas().find(id)).content)
+            assertEquals(null, requireNotNull(db.ideas().find(id)).title)
+        } finally {
+            db.close()
+            context.deleteDatabase(name)
+        }
+    }
+
     private fun open(context: Context, name: String): QingjiDatabase =
         Room.databaseBuilder(context, QingjiDatabase::class.java, name)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, cn.jkp.qingji.data.database.MIGRATION_7_8, cn.jkp.qingji.data.database.MIGRATION_8_9, cn.jkp.qingji.data.database.MIGRATION_9_10, cn.jkp.qingji.data.database.MIGRATION_10_11, cn.jkp.qingji.data.database.MIGRATION_11_12, cn.jkp.qingji.data.database.MIGRATION_12_13, cn.jkp.qingji.data.database.MIGRATION_13_14, cn.jkp.qingji.data.database.MIGRATION_14_15, cn.jkp.qingji.data.database.MIGRATION_15_16)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, cn.jkp.qingji.data.database.MIGRATION_7_8, cn.jkp.qingji.data.database.MIGRATION_8_9, cn.jkp.qingji.data.database.MIGRATION_9_10, cn.jkp.qingji.data.database.MIGRATION_10_11, cn.jkp.qingji.data.database.MIGRATION_11_12, cn.jkp.qingji.data.database.MIGRATION_12_13, cn.jkp.qingji.data.database.MIGRATION_13_14, cn.jkp.qingji.data.database.MIGRATION_14_15, cn.jkp.qingji.data.database.MIGRATION_15_16, MIGRATION_16_17)
             .addCallback(LEDGER_CREATE_CALLBACK).build()
 
     /** Builds a legacy database from the exported schema, then applies the seed rows. */

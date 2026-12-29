@@ -111,7 +111,7 @@ fun SearchScreen(
             placeholder = when (selected) {
                 SearchKind.TODO -> "搜索待办标题或备注"
                 SearchKind.LEDGER -> "搜索账目标题、备注或类别"
-                SearchKind.IDEA -> "搜索想法内容或标签"
+                SearchKind.IDEA -> "搜索想法标题、内容或标签"
                 null -> "搜索待办、账目、想法"
             })
         if (!locked) {

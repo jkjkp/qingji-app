@@ -22,7 +22,7 @@ internal class DraftTurn(
         val fields = when (draft.rows.single().targetType) {
             "task" -> "title note startDate startTime dueDate dueTime startReminder dueReminder reminderPlan repeatRule"
             "entry" -> "title note amount category type occurred refund"
-            "idea" -> "content tags occurred"
+            "idea" -> "title content tags occurred"
             else -> "name"
         }
         val options=JSONObject()

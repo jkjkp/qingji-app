@@ -112,7 +112,7 @@ internal object SearchSql {
             SearchKind.IDEA -> {
                 sql.append("SELECT 'IDEA' AS kind, i.id AS id")
                 if (withTier) sql.append(
-                    ", i.content AS title, i.content AS snippet, 0 AS amount_fen, NULL AS entry_type," +
+                    ", IFNULL(i.title, '') AS title, i.content AS snippet, 0 AS amount_fen, NULL AS entry_type," +
                         " 0 AS is_refund, NULL AS category_name, i.occurred_time AS occurred_time," +
                         " NULL AS due_date, NULL AS due_time, NULL AS completed_time," +
                         " i.update_time AS update_time, ${tier.sql} AS tier, 0 AS completed_sort",
@@ -134,13 +134,13 @@ internal object SearchSql {
     private fun fields(kind: SearchKind): List<String> = when (kind) {
         SearchKind.TODO -> listOf("t.title", "IFNULL(t.note, '')")
         SearchKind.LEDGER -> listOf("IFNULL(e.title, '')", "IFNULL(e.note, '')", "IFNULL(c.name, '')")
-        SearchKind.IDEA -> listOf("i.content")
+        SearchKind.IDEA -> listOf("IFNULL(i.title, '')", "i.content")
     }
 
     private fun primaryFields(kind: SearchKind): List<String> = when (kind) {
         SearchKind.TODO -> listOf("t.title")
         SearchKind.LEDGER -> listOf("e.title", "c.name")
-        SearchKind.IDEA -> listOf("i.content")
+        SearchKind.IDEA -> listOf("IFNULL(i.title, '')", "i.content")
     }
 
     // 用 EXISTS 避免同一条想法因多个匹配标签在计数或翻页时重复出现。

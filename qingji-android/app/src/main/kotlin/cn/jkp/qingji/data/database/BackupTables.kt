@@ -69,6 +69,7 @@ internal object BackupTables {
                     val expected = when {
                         version == 1 && table == "ledger_entry" -> types.keys - "title"
                         version < 3 && table == "task" -> types.keys - "reminder_plan"
+                        version < 4 && table == "idea" -> types.keys - "title"
                         else -> types.keys
                     }
                     require(names.size == expected.size && names.toSet() == expected)

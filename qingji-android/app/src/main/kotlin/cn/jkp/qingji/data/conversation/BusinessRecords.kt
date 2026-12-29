@@ -52,6 +52,8 @@ internal class BusinessRecords(private val db: QingjiDatabase, private val time:
             "idea" -> with(requireNotNull(db.ideas().find(id)?.takeUnless { it.isDeleted })) {
                 data.put("content",content).put("timestamp",occurredTime).put("version",updateTime)
                     .put("tagIds",JSONArray(db.ideaTags().assignments(id).map { it.tagId }))
+                // 无标题时延续旧字段集合，避免升级前的待确认或可撤销快照因多出字段无法匹配。
+                if (title != null) data.put("title", title)
             }
             "category" -> with(requireNotNull(db.ledgerCategories().find(id)?.takeUnless { it.isDeleted }) { "记录已变化，请取消后重试" }) {
                 data.put("name", name)
@@ -186,6 +188,7 @@ internal class BusinessRecords(private val db: QingjiDatabase, private val time:
             require(!data.optBoolean("refund") || data.getString("type") == "income")
         }
         if (kind == "category" || kind == "tag") data.put("name", labelName(kind, data.getString("name")))
+        if (kind == "idea" && data.has("title")) data.put("title", data.optString("title").trim())
         if (kind != "task" && kind != "category" && kind != "tag") {
             if (data.has("occurred")) data.put("timestamp",LocalDateTime.parse(data.getString("occurred")).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
             if (!data.has("timestamp")) data.put("timestamp",time.nowMillis())
@@ -200,7 +203,8 @@ internal class BusinessRecords(private val db: QingjiDatabase, private val time:
             val ids = a.optJSONArray("tagIds") ?: JSONArray()
             ideas.save(id,IdeaInput(a.getString("content"),a.getLong("timestamp"),
                 if (a.has("tags")) emptySet() else (0 until ids.length()).map { ids.getLong(it) }.toSet(),
-                a.optString("tags").split(',').map { it.trim() }.filter { it.isNotEmpty() }))
+                a.optString("tags").split(',').map { it.trim() }.filter { it.isNotEmpty() },
+                title = a.optString("title")))
         }
         "category" -> if (id == null) ledger.addCategory(a.getString("name")) else ledger.renameCategory(id, a.getString("name"))
         "tag" -> if (id == null) ideas.addTag(a.getString("name")) else ideas.renameTag(id, a.getString("name"))

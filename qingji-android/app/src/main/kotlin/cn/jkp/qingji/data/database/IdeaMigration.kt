@@ -38,3 +38,13 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_idea_active_time ON idea(is_deleted, occurred_time)")
     }
 }
+
+/** 2026-12-29 想法增加可选标题；旧想法标题保持 NULL，可重复执行。 */
+val MIGRATION_16_17 = object : Migration(16, 17) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.query("PRAGMA table_info(idea)").use { columns ->
+            while (columns.moveToNext()) if (columns.getString(1) == "title") return
+        }
+        db.execSQL("ALTER TABLE idea ADD COLUMN title TEXT")
+    }
+}

@@ -12,6 +12,8 @@ import androidx.room.PrimaryKey
 data class IdeaEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val content: String,
+    /** 选填标题，保存前去首尾空白，空白存 NULL。 */
+    val title: String? = null,
     @ColumnInfo(name = "occurred_time") val occurredTime: Long,
     @ColumnInfo(name = "is_deleted", defaultValue = "0") val isDeleted: Boolean = false,
     @ColumnInfo(name = "delete_time") val deleteTime: Long? = null,

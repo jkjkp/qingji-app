@@ -52,7 +52,7 @@ internal val taskFields = setOf("title","note","startDate","startTime","dueDate"
     "startReminder","dueReminder","reminderPlan","repeatRule")
 internal val draftFields = mapOf(
     "task" to taskFields, "entry" to setOf("category","amount","title","note","occurred","type","refund"),
-    "category" to setOf("name"), "tag" to setOf("name"), "idea" to setOf("content","tags","occurred"),
+    "category" to setOf("name"), "tag" to setOf("name"), "idea" to setOf("content","title","tags","occurred"),
 )
 internal val draftFlags = setOf("startReminder","dueReminder","refund","undone")
 

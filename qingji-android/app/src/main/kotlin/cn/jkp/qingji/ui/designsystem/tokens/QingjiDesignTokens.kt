@@ -58,6 +58,7 @@ data class QingjiSemanticColors(
 @Immutable
 data class QingjiSurfaceTokens(
     val canvasBrush: Brush?,
+    /** 卡片底色不透明度；小于 1 时是半透明磨砂底，同形 Surface 不得再设 shadowElevation，否则阴影会透出。 */
     val cardAlpha: Float,
     val cardBorderWidth: Dp,
     val cardBorderColor: Color,

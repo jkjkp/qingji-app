@@ -27,8 +27,9 @@ object : ReadTool(
                 (end == null || !date.isAfter(end)) &&
                 (tag.isEmpty() || item.tags.any { it.name.equals(tag, ignoreCase = true) })
         }.drop(offset(args)).take(LIMIT + 1).map { item ->
-            row("IDEA", item.idea.id, item.idea.content.take(40))
+            row("IDEA", item.idea.id, item.idea.title ?: item.idea.content.take(40))
                 .put("version",item.idea.updateTime).put("content", item.idea.content)
+                .apply { item.idea.title?.let { put("title", it) } }
                 .put("occurred_date", epochDate(item.idea.occurredTime, zone).toString())
                 .put("tags", JSONArray(item.tags.map { it.name }))
         }.toList()

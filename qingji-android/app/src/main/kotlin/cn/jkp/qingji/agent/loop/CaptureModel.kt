@@ -16,7 +16,7 @@ class CaptureModel(private val delegate: Model,private val categories: List<Stri
         val text = (history.length()-1 downTo 0).map { history.getJSONObject(it) }
             .firstOrNull { it.optString("role")=="user" }?.optString("content")?.takeIf { it.isNotBlank() }
             ?: return Completion.Failure("bad_response","缺少归纳原文")
-        val prompt = """只做一次录入归纳，返回 JSON 数组，不调用工具。每项为 {"kind":"entry","amount":"35.00","type":"expense","category":"餐饮","title":"午饭","note":"公司食堂"} 或 {"kind":"task","title":"标题","dueDate":"YYYY-MM-DD","dueTime":"HH:mm"} 或 {"kind":"idea","content":"原文"}。记账的 title 写收支事项，note 只写店名、地点、同行人等补充信息，缺失则省略，不虚构。金额为元字符串，收入用 income。缺失时间省略。另报的提醒不写入起止和备注，用 reminderPlan 对象，例如 {"items":[{"anchor":"due","minutes":-30},{"anchor":"fixed","at":"YYYY-MM-DDTHH:mm"}]}。类别仅可用 ${JSONArray(categories)}。查询、编辑或删除请求返回空数组。"""
+        val prompt = """只做一次录入归纳，返回 JSON 数组，不调用工具。每项为 {"kind":"entry","amount":"35.00","type":"expense","category":"餐饮","title":"午饭","note":"公司食堂"} 或 {"kind":"task","title":"标题","dueDate":"YYYY-MM-DD","dueTime":"HH:mm"} 或 {"kind":"idea","title":"可选标题","content":"原文"}。记账的 title 写收支事项，note 只写店名、地点、同行人等补充信息，缺失则省略，不虚构。想法的 title 为简短标题，缺失则省略。金额为元字符串，收入用 income。缺失时间省略。另报的提醒不写入起止和备注，用 reminderPlan 对象，例如 {"items":[{"anchor":"due","minutes":-30},{"anchor":"fixed","at":"YYYY-MM-DDTHH:mm"}]}。类别仅可用 ${JSONArray(categories)}。查询、编辑或删除请求返回空数组。"""
         val input = if (turn.isV3) {
             val rule = "只处理最后一条用户原话中独立、明确的新录入。发送时间 " + turn.sentAt() +
                 "。所附历史只供判断是否依赖前文，不能作为新增内容。若涉及历史、指代、纠错、修改、补充、建议、询问、回答、多条连续输入或不确定，返回 []。"

@@ -36,7 +36,8 @@ internal fun describeRecord(kind: String?, saved: JSONObject): String = when (ki
             if (saved.optString("title").isNotBlank() && saved.optString("title")==saved.optString("note"))
                 parts.dropLast(1) else parts
         }.joinToString(" ")
-    "idea" -> saved.optString("content").take(100)
+    "idea" -> listOf(saved.optString("title"), saved.optString("content"))
+        .filter { it.isNotBlank() }.joinToString(" ").take(100)
     else -> saved.optString("name")
 }
 

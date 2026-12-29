@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,11 +20,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,6 +48,7 @@ import java.time.format.DateTimeFormatter
 internal fun IdeaEditor(
     isNew: Boolean,
     originalContent: String,
+    originalTitle: String,
     originalTime: Long,
     originalTagIds: List<Long>,
     tags: List<IdeaTagEntity>,
@@ -59,6 +63,7 @@ internal fun IdeaEditor(
     val initialTime = initial.toLocalTime().withSecond(0).withNano(0).toString()
     var date by rememberSaveable { mutableStateOf(initialDate) }
     var time by rememberSaveable { mutableStateOf(initialTime) }
+    val title = rememberTextFieldState(originalTitle)
     val body = rememberTextFieldState(originalContent, TextRange.Zero)
     var ids by rememberSaveable { mutableStateOf(originalTagIds) }
     var pending by rememberSaveable { mutableStateOf(emptyList<String>()) }
@@ -75,8 +80,9 @@ internal fun IdeaEditor(
         }
     }
     val dateChanged = date != initialDate || time != initialTime
+    val titleChanged = title.text.toString().trim() != originalTitle
     val tagsChanged = remember(ids, pending) { pending.isNotEmpty() || ids.toSet() != originalTagIds.toSet() }
-    val dirty = dateChanged || tagsChanged || body.text.toString() != originalContent
+    val dirty = dateChanged || titleChanged || tagsChanged || body.text.toString() != originalContent
     BackHandler {
         if (!busy) {
             focus.clearFocus()
@@ -103,6 +109,24 @@ internal fun IdeaEditor(
             QingjiChevron(Modifier.size(18.dp), ChevronDirection.Down)
         }
         val style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 26.sp, color = colors.onSurface)
+        // 标题比正文大一档并加细分隔线，空标题时占位也明确属于标题区；新建仍聚焦正文。
+        val titleStyle = style.copy(fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
+        BasicTextField(
+            state = title,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .semantics { contentDescription = "想法标题" },
+            textStyle = titleStyle,
+            cursorBrush = SolidColor(colors.primary),
+            enabled = !busy,
+            lineLimits = TextFieldLineLimits.SingleLine,
+            decorator = { field ->
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                    if (title.text.isEmpty()) Text("标题（可选）", style = titleStyle, color = colors.onSurfaceVariant)
+                    field()
+                }
+            },
+        )
+        HorizontalDivider(color = colors.outlineVariant, modifier = Modifier.testTag("ideaTitleDivider"))
         // 正文占满剩余高度，短文末行下的留白在输入期间可用于收键盘。
         val minEditHeight = with(LocalDensity.current) { 48.dp.toPx() }
         var textHeight by remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
@@ -111,7 +135,7 @@ internal fun IdeaEditor(
                 result()?.let { textHeight = it.getLineBottom(it.lineCount - 1) }
             },
             state = body,
-            modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp, bottom = 12.dp)
+            modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp, bottom = 12.dp)
                 .dismissKeyboardOutside { maxOf(minEditHeight, textHeight) }
                 .focusRequester(requester).semantics { contentDescription = "想法内容" },
             textStyle = style,
@@ -140,7 +164,7 @@ internal fun IdeaEditor(
                 onClick = {
                     // 只改正文或标签时保留原始秒、毫秒，避免误记一次时间变更。
                     val at = if (dateChanged) occurredMillis(date, time, zone) else originalTime
-                    onSave(IdeaInput(body.text.toString(), at, ids.toSet(), pending))
+                    onSave(IdeaInput(body.text.toString(), at, ids.toSet(), pending, title.text.toString()))
                 },
             ) { Text(if (busy) "保存中" else "保存") }
         }
@@ -158,7 +182,7 @@ internal fun IdeaEditor(
     if (discard) AlertDialog(
         onDismissRequest = { discard = false },
         title = { Text("放弃这次修改？", fontWeight = DialogTitleWeight) },
-        text = { Text("正文、时间和标签的修改都不会保存。") },
+        text = { Text("标题、正文、时间和标签的修改都不会保存。") },
         confirmButton = { TextButton(onClick = onClose) { Text("放弃修改", color = colors.error) } },
         dismissButton = { TextButton(onClick = { discard = false }) { Text("继续编辑", fontWeight = SecondaryActionWeight) } },
     )

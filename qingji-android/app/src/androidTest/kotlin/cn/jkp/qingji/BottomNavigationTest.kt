@@ -114,7 +114,7 @@ class BottomNavigationTest {
         compose.onNodeWithText("想法").performClick()
         compose.onNodeWithContentDescription("搜索想法").performClick()
         compose.onNodeWithTag("searchInput").assertExists()
-        compose.onNodeWithText("搜索想法内容或标签").assertExists()
+        compose.onNodeWithText("搜索想法标题、内容或标签").assertExists()
         compose.onNodeWithText("标签").assertExists()
         compose.onNodeWithText("时间").assertExists()
         compose.onNodeWithContentDescription("搜索想法").assertDoesNotExist()

@@ -76,8 +76,9 @@ object : ReadTool(
         val ideaItems = ideas?.observeIdeas()?.first().orEmpty().filter {
             it.idea.occurredTime in startMs until endMs
         }.map { item ->
-            row("IDEA", item.idea.id, item.idea.content.take(40))
+            row("IDEA", item.idea.id, item.idea.title ?: item.idea.content.take(40))
                 .put("content", item.idea.content)
+                .apply { item.idea.title?.let { put("title", it) } }
                 .put("occurred_date", epochDate(item.idea.occurredTime, zone).toString())
                 .put("tags", JSONArray(item.tags.map { it.name }))
         }

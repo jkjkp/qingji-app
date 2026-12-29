@@ -71,7 +71,7 @@ private fun sameAddition(row: SessionProposal, old: JSONObject, proposed: JSONOb
     val keys = when (row.tool) {
         "propose_task" -> listOf("title")
         "propose_entry" -> listOf("title","amount","type","category")
-        "propose_idea" -> listOf("content")
+        "propose_idea" -> listOf("title","content")
         "propose_label" -> listOf("name")
         else -> return false
     }

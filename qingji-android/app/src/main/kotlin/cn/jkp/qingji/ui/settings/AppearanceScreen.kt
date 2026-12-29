@@ -182,7 +182,9 @@ private fun StylePackOptionCard(
             width = if (selected) 2.dp else surface.cardBorderWidth,
             color = if (selected) colors.primary else surface.cardBorderColor,
         ),
-        shadowElevation = if (selected) 2.dp else surface.cardElevation,
+        // 选中态只靠加粗主色描边与「当前」胶囊表达：半透明磨砂底再叠 elevation 阴影，阴影会从底
+        // 下透出并在卡片中部留下内缩一圈的亮带（Dawn 浅色卡底 0.78 时实测 239 vs 250 两档灰阶）。
+        shadowElevation = surface.cardElevation,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(QingjiSpacing.CardPadding),

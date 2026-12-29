@@ -1,5 +1,6 @@
 package cn.jkp.qingji.data.conversation.session
 
+import cn.jkp.qingji.agent.transport.ToolCall
 import cn.jkp.qingji.data.idea.IdeaRepository
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -104,6 +105,28 @@ class V2DraftFieldsTest : V2FieldFixture() {
         assertEquals("income",item.entryType)
         assertTrue(item.isRefund)
         assertEquals(615L,item.amountFen)
+    }
+
+    @Test fun D011_ideaTitleIsOptionalEditableAndClearable() = scenario {
+        val titled = place(start("记想法带标题"), ToolCall("ideaTitle", "propose_idea",
+            """{"title":"周末计划","content":"整理书单","tags":"阅读"}"""))
+        assertEquals("周末计划", fields(titled).getString("title"))
+        val next = edit(titled, "title" to "周日计划")
+        assertEquals("周日计划", fields(next).getString("title"))
+        assertEquals("整理书单", fields(next).getString("content"))
+        confirm(next)
+        val saved = IdeaRepository(db, clock).observeIdeas().first().single()
+        assertEquals("周日计划", saved.idea.title)
+        assertEquals("整理书单", saved.idea.content)
+
+        val added = edit(idea(), "title" to "临时标题")
+        assertEquals("临时标题", fields(added).getString("title"))
+        val blank = edit(added, "title" to "")
+        assertEquals("", fields(blank).optString("title"))
+        confirm(blank)
+        val ideas = IdeaRepository(db, clock).observeIdeas().first()
+        assertEquals(2, ideas.size)
+        assertTrue(ideas.any { it.idea.content == "整理书单" && it.idea.title == null })
     }
 
     @Test fun D010_ideaContentAndTagsAreAppliedOnce() = scenario {

@@ -40,6 +40,10 @@ class IdeaSearchTest {
         app.ideas.save(null, IdeaInput(text, app.timeProvider.nowMillis(), emptySet(), tags.toList()))
     }
 
+    private fun seedTitled(title: String, text: String, vararg tags: String) = runBlocking {
+        app.ideas.save(null, IdeaInput(text, app.timeProvider.nowMillis(), emptySet(), tags.toList(), title))
+    }
+
     private fun show(scale: Float = 1f) {
         restore.setContent {
             QingjiTheme(darkTheme = scale > 1f) {
@@ -177,6 +181,22 @@ class IdeaSearchTest {
         closeSoftKeyboard()
         pressBack()
         org.junit.Assert.assertEquals(before, row.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top, 1f)
+    }
+
+    @Test fun titleKeywordShowsTitleAboveContentOnCompactCard() {
+        seedTitled("年度书单", "整理今年读过的书", "阅读")
+        seed("随手记一条书单想法")
+        show()
+        waitText("快捷查找")
+        compose.onNodeWithTag("searchInput").performTextInput("书单")
+        waitText("找到 2 条想法")
+        compose.onNodeWithText("年度书单").assertExists()
+        compose.onNodeWithText("整理今年读过的书").assertHeightIsEqualTo(96.dp)
+        compose.onNodeWithText("随手记一条书单想法").assertExists()
+        compose.onNodeWithTag("searchInput").performTextReplacement("年度")
+        waitText("找到 1 条想法")
+        compose.onNodeWithText("年度书单").assertExists()
+        compose.onNodeWithText("整理今年读过的书").assertExists()
     }
 
     @Test fun noIdeasHasIndependentPrompt() {

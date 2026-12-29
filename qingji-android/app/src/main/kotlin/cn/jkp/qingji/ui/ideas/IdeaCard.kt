@@ -14,6 +14,7 @@ internal fun IdeaRow(item: IdeaWithTags, now: Long, zone: ZoneId, selected: Bool
         ideaTimeLabel(item.idea.occurredTime, now, zone),
         item.tags.map { PreviewTag(it.name, if (it.tagDeleted) "（已删除）" else "") },
         AnnotatedString(item.idea.content),
-        selected,
+        selected = selected,
+        title = item.idea.title?.let(::AnnotatedString),
     )
 }

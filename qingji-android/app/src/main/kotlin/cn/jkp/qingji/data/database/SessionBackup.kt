@@ -60,7 +60,7 @@ class SessionBackup internal constructor(
                 requireIdle()
                 val prefs = readSettings().toString()
                 JsonWriter(output.bufferedWriter()).use { out ->
-                    out.beginObject().name("schemaVersion").value(3L)
+                    out.beginObject().name("schemaVersion").value(4L)
                     out.name("settings").value(prefs)
                     out.name("tables")
                     db.withTransaction { BackupTables.write(db.openHelper.readableDatabase, out) }
@@ -101,7 +101,7 @@ class SessionBackup internal constructor(
                     reader.beginObject()
                     require(reader.nextName() == "schemaVersion")
                     val version = reader.nextInt()
-                    require(version in 1..3)
+                    require(version in 1..4)
                     require(reader.nextName() == "settings")
                     val prefs = JSONObject(reader.nextString())
                     settings.durableReplace(prefs.toString())

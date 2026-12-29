@@ -67,6 +67,7 @@ fun IdeaScreen(
     val deletion = rememberDeletion(repo.deletions, showSamples = !editor)
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var originalContent by rememberSaveable { mutableStateOf("") }
+    var originalTitle by rememberSaveable { mutableStateOf("") }
     var originalTime by rememberSaveable { mutableLongStateOf(0L) }
     var originalTagIds by rememberSaveable { mutableStateOf<List<Long>>(emptyList()) }
 
@@ -74,6 +75,7 @@ fun IdeaScreen(
         val idea = item?.idea
         editingId = idea?.id
         originalContent = idea?.content.orEmpty()
+        originalTitle = idea?.title.orEmpty()
         originalTime = idea?.occurredTime ?: SystemTimeProvider.nowMillis()
         originalTagIds = item?.tags?.map { it.tagId }.orEmpty()
         state.clearError()
@@ -144,6 +146,7 @@ fun IdeaScreen(
                 modifier = Modifier.weight(1f),
                 isNew = editingId == null,
                 originalContent = originalContent,
+                originalTitle = originalTitle,
                 originalTime = originalTime,
                 originalTagIds = originalTagIds,
                 tags = tags,

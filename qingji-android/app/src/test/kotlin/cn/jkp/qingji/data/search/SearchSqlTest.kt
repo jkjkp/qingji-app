@@ -114,6 +114,17 @@ class SearchSqlTest {
     }
 
     @Test
+    fun ideaBranchSearchesAndRanksTitleWithContent() {
+        val statement = SearchSql.rows(criteria(text = "书单", kinds = setOf(SearchKind.IDEA)), limit = 30, offset = 0)
+        assertTrue(statement.sql.contains("IFNULL(i.title, '') AS title, i.content AS snippet"))
+        val ideaSql = statement.sql.substringAfter("SELECT 'IDEA' AS kind")
+        assertTrue(ideaSql.contains("IFNULL(i.title, '') LIKE ? ESCAPE '\\'"))
+        assertTrue(ideaSql.contains("i.content LIKE ? ESCAPE '\\'"))
+        // 标题和正文都算主要字段，完整短语命中时同属第 0 档。
+        assertTrue(ideaSql.contains("CASE WHEN (IFNULL(i.title, '') LIKE ? ESCAPE '\\' OR i.content LIKE ? ESCAPE '\\') THEN 0"))
+    }
+
+    @Test
     fun completedTodosOnlySinkWhenThereIsAKeyword() {
         val filterOnly = SearchSql.rows(criteria(kinds = setOf(SearchKind.TODO)), limit = 30, offset = 0)
         assertTrue(filterOnly.sql.contains("0 AS completed_sort"))

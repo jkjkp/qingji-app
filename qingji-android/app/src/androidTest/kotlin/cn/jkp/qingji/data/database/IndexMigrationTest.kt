@@ -33,7 +33,7 @@ class IndexMigrationTest {
             )
         }
         val db = Room.databaseBuilder(context, QingjiDatabase::class.java, name)
-            .addMigrations(MIGRATION_10_11, cn.jkp.qingji.data.database.MIGRATION_11_12, cn.jkp.qingji.data.database.MIGRATION_12_13, cn.jkp.qingji.data.database.MIGRATION_13_14, cn.jkp.qingji.data.database.MIGRATION_14_15, cn.jkp.qingji.data.database.MIGRATION_15_16).build()
+            .addMigrations(MIGRATION_10_11, cn.jkp.qingji.data.database.MIGRATION_11_12, cn.jkp.qingji.data.database.MIGRATION_12_13, cn.jkp.qingji.data.database.MIGRATION_13_14, cn.jkp.qingji.data.database.MIGRATION_14_15, cn.jkp.qingji.data.database.MIGRATION_15_16, MIGRATION_16_17).build()
         try {
             // 打开即由 Room 校验 v16 表、列、默认值与索引与实体定义一致。
             val sql = db.openHelper.writableDatabase
@@ -56,6 +56,7 @@ class IndexMigrationTest {
             MIGRATION_13_14.migrate(sql)
             MIGRATION_14_15.migrate(sql)
             MIGRATION_15_16.migrate(sql)
+            MIGRATION_16_17.migrate(sql)
             val entry = requireNotNull(db.ledger().find(1))
             assertEquals(null, entry.title)
             assertEquals("晚饭 在店里", entry.note)

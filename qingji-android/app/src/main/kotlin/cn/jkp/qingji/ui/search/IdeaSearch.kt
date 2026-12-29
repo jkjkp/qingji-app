@@ -127,10 +127,13 @@ internal fun IdeaSearch(
                     ) { item ->
                         if (widen != null) SearchResultRow(item, false, now) else {
                             val snippet = checkNotNull(item.snippet)
+                            val matched = MaterialTheme.colorScheme.tertiary
                             IdeaPreview(
                                 ideaTimeLabel(checkNotNull(item.occurredAt), now, zone),
                                 item.ideaTags.map { PreviewTag(it.name, if (it.hidden) "（已隐藏）" else "", it.matched) },
-                                highlighted(snippet.text, snippet.highlights, MaterialTheme.colorScheme.tertiary),
+                                highlighted(snippet.text, snippet.highlights, matched),
+                                title = item.title.takeIf { it.isNotBlank() }
+                                    ?.let { highlighted(it, item.titleHighlights, matched) },
                             )
                         }
                     }
