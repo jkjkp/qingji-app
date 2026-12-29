@@ -115,6 +115,11 @@ internal fun SessionTransaction.refreshDraftSummary(rows: List<SessionProposal>,
     for (i in 0 until items.length()) {
         val item = items.getJSONObject(i)
         val row = changes.remove(item.getLong("proposalId")) ?: continue
+        if (item.optString("tool")!=row.tool) {
+            require(items.length()==1)
+            definition.put("operation",row.tool)
+            item.put("tool",row.tool).put("targetType",row.targetType)
+        }
         item.reviewSnapshot(row)
     }
     require(changes.isEmpty()) { "原卡项目已经变化，请重新核对。" }

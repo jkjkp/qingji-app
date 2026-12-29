@@ -165,7 +165,11 @@ class ProposalRepository(private val db: QingjiDatabase,private val clock: TimeP
     suspend fun revise(card: SessionInteraction, row: SessionProposal, fields: Map<String,String>) =
         storage.change(card.conversationId,clock) {
             require(row in state.requireDraft(card).rows) { "内容已经变化，请核对后再编辑。" }
-            reviseDraft(row,fields,records,interactions,clock.nowMillis())
+            if (fields.keys==setOf("convertTo")) {
+                val changed = state.requireDraft(card).convertNewRecord(row,fields.getValue("convertTo"),records,clock.nowMillis())
+                record(changed)
+                interactions.refreshSummary(this,changed)
+            } else reviseDraft(row,fields,records,interactions,clock.nowMillis())
         }
 
     suspend fun pendingDrafts(cid: String) = storage.read(cid) { it.pendingDrafts() }

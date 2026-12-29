@@ -43,7 +43,7 @@ internal fun SessionProposal.editableFields(): List<String> {
 @Composable
 internal fun ProposalEditor(
     row: SessionProposal, stale: Boolean, busy: Boolean,
-    dismiss: () -> Unit, submit: (Map<String, String>) -> Unit,
+    single: Boolean = false, dismiss: () -> Unit, submit: (Map<String, String>) -> Unit,
 ) {
     val original = remember(row) { JSONObject(row.payload).getJSONObject("after") }
     val fields = remember(row) { row.editableFields().filterNot { it.endsWith("Reminder") } }
@@ -54,6 +54,15 @@ internal fun ProposalEditor(
         text = {
             if (stale) Text("内容已变化，请关闭后重新核对。", color = MaterialTheme.colorScheme.error)
             else Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (single && row.targetId==null && row.tool in setOf("propose_task","propose_idea") &&
+                    JSONObject(row.payload).optInt("draftProtocol")==3) {
+                    val task = row.tool=="propose_task"
+                    TextButton({ submit(mapOf("convertTo" to if (task) "idea" else "task")) },
+                        enabled = !busy && changed.isEmpty()) {
+                        Text(if (task) "改为想法预览（只保留标题和备注文字）"
+                            else "改为待办预览（只保留标题和正文）")
+                    }
+                }
                 fields.forEach { name ->
                     val label = proposalLabels.getValue(name)
                     if (name == "reminderPlan") {

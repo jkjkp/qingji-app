@@ -1,5 +1,6 @@
 package cn.jkp.qingji.ui.chat
 
+import cn.jkp.qingji.domain.interaction.containsInternalReceipt
 import cn.jkp.qingji.domain.interaction.recordName
 import cn.jkp.qingji.agent.loop.unrelatedReceipts
 import cn.jkp.qingji.agent.structured.DisplayBlock
@@ -137,6 +138,8 @@ internal fun mapMessages(
             val parsed = if (row.role == "assistant" && !versioned) cachedWidget(row) else null
             // 模型把说明文字和组件 JSON 一起返回时，说明文字仍然要显示，JSON 交给组件渲染。
             val prose = when {
+                row.role=="assistant" && row.kind=="message" && row.content?.containsInternalReceipt()==true ->
+                    cn.jkp.qingji.domain.interaction.UNVERIFIED_REPLY
                 parsed != null -> parsed.prose
                 row.role=="user" && row.interactionId!=null -> row.buttonText(byId[row.interactionId])
                 else -> row.content
@@ -177,10 +180,7 @@ internal fun mapMessages(
     }
 }
 
-/**
- * 结构化消息的界面视图：模型组件按原顺序成段展示，本地组件按 ref 还原为既有交互块；
- * 缺失引用整块跳过，不猜目标，也不产生任何隐式授权。
- */
+/** 按原顺序还原展示块，缺失引用跳过。 */
 internal fun structuredChatBlocks(
     message: DisplayMessage,
     refs: Map<String, LocalContent>,

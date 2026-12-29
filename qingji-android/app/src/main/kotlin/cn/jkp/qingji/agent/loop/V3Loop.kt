@@ -175,7 +175,7 @@ internal class V3Loop(
             if (assessment==V3Assessment.Reconsider) {
                 if (answerRetried || correction.length()>0 || repair!=null || capture)
                     return repo.checkpoint(turn,"waiting_user",error="暂时无法核实本次操作，尚未提交。")
-                correction = JSONArray().put(assistant("请核对全部原话与前面的提问。用户已提供的条件不必再问。${TASK_UNIT}多项同批提案，等待确认。"))
+                correction = JSONArray().put(assistant("请核对全部原话与前面的提问。用户已提供的条件不必再问。类型前缀后的动作描述就是要记下的内容，不追问实施参数。${TASK_UNIT}多项同批提案，等待确认。"))
                 return@repeat
             }
             if (assessment==V3Assessment.Clarify) {

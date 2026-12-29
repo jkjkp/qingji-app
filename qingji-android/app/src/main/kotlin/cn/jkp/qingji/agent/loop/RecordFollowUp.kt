@@ -1,5 +1,7 @@
 package cn.jkp.qingji.agent.loop
 
+import cn.jkp.qingji.domain.interaction.containsInternalReceipt
+
 import cn.jkp.qingji.agent.tools.ToolRegistry
 import cn.jkp.qingji.agent.transport.Completion
 import cn.jkp.qingji.agent.transport.ToolCall
@@ -54,9 +56,13 @@ internal class RecordFollowUp(
         val intent = TurnIntent.of(text)
         if (!ask && (intent.standalone || intent.purpose==Purpose.SUGGEST ||
                 JSONObject(turn.params ?: "{}").has("draftTarget"))) return null
-        if (intent.purpose==Purpose.QUESTION) return finish(assistant(
-            if (prior?.content.isNullOrBlank()) "你想核对哪部分？可以告诉我事项或字段。"
-            else "上一条回复是「${prior.content.orEmpty().take(80)}」。你想核对时间、内容还是保存结果？"))
+        if (intent.purpose==Purpose.QUESTION) {
+            val previous = prior?.turnId?.let { proposals.ofTurn(turn.conversationId,it) }.orEmpty()
+            if (previous.isNotEmpty()) return finish(receipt(previous,delivery))
+            if (prior?.content?.containsInternalReceipt()==true)
+                return finish(assistant(cn.jkp.qingji.domain.interaction.UNVERIFIED_REPLY))
+            return null
+        }
         val verify = intent.purpose==Purpose.VERIFY
         val source = metadata?.optLong("sourceTurn")?.takeIf { it > 0 } ?: prior?.turnId
         val targets = source?.let { proposals.ofTurn(turn.conversationId,it) }.orEmpty()

@@ -1,5 +1,7 @@
 package cn.jkp.qingji.agent.loop
 
+import cn.jkp.qingji.domain.interaction.containsInternalReceipt
+
 import cn.jkp.qingji.agent.structured.StructuredSnapshots
 import cn.jkp.qingji.data.conversation.QuestionDefinition
 import cn.jkp.qingji.data.conversation.deferredInputTurns
@@ -79,7 +81,7 @@ internal class V3Memory(private val state: SessionState, val turn: SessionTurn) 
     fun bodies(rows: List<SessionMessage>) = state.bodies.read(rows)
     fun currentProtocol() = bodies(state.messages.values.filter {
         it.turnId == turn.id && it.seq > maxOf(last?.seq ?: 0L,params.optLong("protocolAfter")) &&
-            it.kind in setOf("message", "tool_call", "draft_receipt") && it.role in setOf("assistant", "tool")
+            it.kind in setOf("message", "tool_call") && it.role in setOf("assistant", "tool")
     })
 
     // 本轮点选和原问题的状态更新同时发生。离线恢复时仍需知道本次选项属于哪一道题。
@@ -172,11 +174,11 @@ internal class V3Memory(private val state: SessionState, val turn: SessionTurn) 
                 listOfNotNull(row.content,text).joinToString("\n")
             } else null
             "interaction_response" -> if (row.actionKey == null) row.content else null
-            "draft_receipt" -> row.payload?.let { JSONObject(it).optString("content") }
+            "draft_receipt" -> null
             else -> null
         }
         if (content.isNullOrBlank() && ids.isNullOrEmpty()) return null
-        return record.put("text", content)
+        return record.put("text", content?.takeUnless { row.role=="assistant" && it.containsInternalReceipt() })
     }
 
     /** 只按索引读取当前页，避免加载整个长会话（包括延迟读取的大正文）。 */

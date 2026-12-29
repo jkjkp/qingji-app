@@ -38,7 +38,7 @@ internal fun ProposalCard(
     var editing by remember { mutableStateOf<Pair<SessionProposal, Int>?>(null) }
     editing?.let { (row, version) ->
         ProposalEditor(row, version != revision || row !in rows || restore != null, busy,
-            dismiss = { editing = null },
+            single = rows.size==1, dismiss = { editing = null },
             submit = { edit?.invoke(row, it); editing = null })
     }
     val pending = remember(rows) { rows.filter { it.needsTitle() }.map { it.id }.toSet() }

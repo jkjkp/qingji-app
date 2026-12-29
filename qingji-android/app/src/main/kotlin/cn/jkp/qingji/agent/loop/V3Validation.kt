@@ -1,5 +1,7 @@
 package cn.jkp.qingji.agent.loop
 
+import cn.jkp.qingji.domain.interaction.containsInternalReceipt
+
 import cn.jkp.qingji.agent.transport.Completion
 import cn.jkp.qingji.agent.transport.ToolCall
 import cn.jkp.qingji.data.conversation.ProposalReview
@@ -11,6 +13,7 @@ import org.json.JSONObject
 
 /** 只检查模型输出的协议结构。泄漏的参数不能转成调用，也不能作为回答保存。 */
 private fun String.exposesProtocol(): Boolean {
+    if (containsInternalReceipt()) return true
     val raw = trim()
     if (raw.isEmpty()) return false
     val body = if (raw.endsWith("```") && raw.substringBefore('\n') in setOf("```", "```json"))
@@ -29,6 +32,7 @@ private fun String.exposesProtocol(): Boolean {
 internal fun Completion.Success.exposesProtocol(): Boolean {
     if (text.exposesProtocol()) return true
     return calls.any { call ->
+        if (call.name in setOf("render_message","ask_user") && call.arguments.containsInternalReceipt()) return@any true
         if (!call.writes() && call.name !in setOf("ask_user", "update_proposal", "cancel_proposal")) return@any false
         val args = runCatching { call.objectArgs() }.getOrNull() ?: return@any false
         val options = args.optJSONArray("options")

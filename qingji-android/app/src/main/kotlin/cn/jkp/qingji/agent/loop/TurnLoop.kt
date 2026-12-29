@@ -1,5 +1,7 @@
 package cn.jkp.qingji.agent.loop
 
+import cn.jkp.qingji.domain.interaction.containsInternalReceipt
+
 import cn.jkp.qingji.agent.Paused
 import cn.jkp.qingji.data.conversation.isV3
 import cn.jkp.qingji.agent.InterruptedByMessage
@@ -162,7 +164,8 @@ class TurnLoop(private val repo: TurnRepository, private val tools: ToolRegistry
                 unavailable(raw.message) else repo.checkpoint(turn,"terminal",error = raw.message)
             raw as Completion.Success
             val reply = if (capture) raw.reviewableCapture(tools) ?: return unavailable("归纳结果无效") else raw
-            if (reply.finishReason !in listOf("stop","tool_calls") || !reply.validProtocol(signatures)) {
+            if (reply.finishReason !in listOf("stop","tool_calls") || !reply.validProtocol(signatures) ||
+                reply.text.containsInternalReceipt() || reply.calls.any { it.name in setOf("render_message","ask_user") && it.arguments.containsInternalReceipt() }) {
                 if (operations.isNotEmpty()) return repo.checkpoint(turn,"terminal",listOf(receipt(operations,delivery)))
                 if (reply.finishReason !in listOf("stop","tool_calls")) return repo.checkpoint(turn,"terminal",error = reply.finishReason)
                 return repo.checkpoint(turn,"terminal",error="工具调用不完整或重复，本次没有保存。请重新尝试。")

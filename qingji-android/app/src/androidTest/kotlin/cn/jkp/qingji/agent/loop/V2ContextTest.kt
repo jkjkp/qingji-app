@@ -47,6 +47,9 @@ class V2ContextTest : V2DraftFixture() {
         val context = ModelContextBuilder.build(ContextBudget(turns,turn,JSONArray()).rows(),turn.id)
         assertFalse(context.toString().contains("确认添加"))
         assertEquals(1,(0 until context.length()).count { "本机执行结果" in context.get(it).toString() })
+        assertFalse(context.toString().contains("request_id"))
+        assertFalse(context.toString().contains("【本机执行结果】"))
+        assertTrue(context.toString().contains("已执行"))
         assertFalse(context.toString().contains("tool_call_id"))
         assertEquals(listOf("跑步"),saved())
     }

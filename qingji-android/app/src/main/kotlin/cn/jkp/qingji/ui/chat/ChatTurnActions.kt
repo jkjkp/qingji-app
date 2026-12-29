@@ -97,15 +97,13 @@ internal class ChatTurnActions(
                 val reference = target?.let {
                     requireNotNull(it.resolve(drafts())) { "内容已变化，请重新选择要修改的字段。" }
                 }
-                if (!agent.newConversationProtocol) coordinator.interruptForMessage(cid)
-                val original = if (agent.newConversationProtocol) text else text.trim()
-                agent.begin(original, cid.takeIf { it.isNotEmpty() }, reference,suggestion=!composer).also {
+                agent.begin(text, cid.takeIf { it.isNotEmpty() }, reference,suggestion=!composer).also {
                     if (composer && state.draft == text && state.reference == target) {
                         state.draft = ""
                         state.reference = null
                     }
                     state.amountQuestion = null
-                    if (agent.newConversationProtocol && coordinator.active.value?.first==it.conversationId)
+                    if (coordinator.active.value?.first==it.conversationId)
                         coordinator.interruptForMessage(it.conversationId)
                     else coordinator.active.first { active -> active==null }
                 }

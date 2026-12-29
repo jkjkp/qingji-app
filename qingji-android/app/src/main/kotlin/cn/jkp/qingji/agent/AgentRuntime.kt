@@ -77,19 +77,10 @@ class AgentRuntime(
         )
     }
 
-    // 验收未完成前仅调试包的新输入启用 V3。恢复时始终按已有回合的版本读取。
-    internal val newConversationProtocol = (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0
-
+    /** 新输入统一以 V3 保存原话。已有回合恢复仍以落盘版本为准。 */
     suspend fun begin(
         text: String, cid: String?, reference: DraftReference? = null, suggestion: Boolean = false,
     ): SessionTurn {
-        if (!newConversationProtocol) {
-            val (selection,raw) = params()
-            val legacy = JSONObject(raw).put("draftProtocol",2).toString()
-            if (cid!=null) diagnostics.input(cid,text,reference)
-            return ConversationIntake(turns,proposals).start(text,cid,selection.model.modelKey,
-                selection.provider.baseUrl,legacy,reference).also { if (it.detachedDraft || it.status=="terminal") describe(it) }
-        }
         val options = JSONObject(unboundParams())
         if (suggestion) options.put("inputSource","suggestion")
         val turn = ConversationIntake(turns,proposals).start(text,cid,"","",options.toString(),reference)
@@ -125,7 +116,7 @@ class AgentRuntime(
         // 本地复核不依赖模型配置，不沿用先前的工具参数或权限。
         val last=requireNotNull(repo.latest(cid).first()) { "原会话已不可用" }
         require(!last.active) { "请先结束当前操作" }
-        if (newConversationProtocol && action.request().getBoolean("preview")) {
+        if (action.request().getBoolean("preview")) {
             val options = JSONObject(unboundParams()).put("titlePreview",JSONObject(action.query))
             return repo.start(action.mode.label+"账目标题","","",options.toString(),cid)
         }

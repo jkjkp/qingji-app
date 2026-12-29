@@ -57,6 +57,10 @@ internal suspend fun SessionState.reviewFor(
     } else {
         if (row.targetId!=null || row.tool=="propose_label" && payload.optString("action")!="create" ||
             alwaysConfirm()) return null
+        // 重述刚保存的待办或想法只生成确认卡。保留用户确实要另记一条的能力，不按金额合并账目。
+        val lastSaved = proposals.values.lastOrNull { it.status=="done" }
+        if (row.tool in setOf("propose_task","propose_idea") && lastSaved?.tool==row.tool &&
+            sameAddition(row,JSONObject(lastSaved.payload),payload)) return null
         // 先前取消的同一操作不能凭重放的参数取得自动授权。
         if (proposals.values.any { old ->
             old.status=="cancelled" && old.tool==row.tool && old.targetType==row.targetType &&

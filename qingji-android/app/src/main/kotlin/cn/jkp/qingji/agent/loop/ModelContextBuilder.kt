@@ -1,5 +1,7 @@
 package cn.jkp.qingji.agent.loop
 
+import cn.jkp.qingji.domain.interaction.containsInternalReceipt
+
 import cn.jkp.qingji.agent.structured.StructuredSnapshots
 import cn.jkp.qingji.data.conversation.session.SessionMessage
 import org.json.JSONArray
@@ -36,6 +38,18 @@ internal object ModelContextBuilder {
                 if (question != null) history.put(JSONObject().put("role", "assistant").put("content", question))
             }
             if (!included(row, turnId)) return@forEach
+            if (row.kind=="draft_receipt") {
+                val body = runCatching { JSONObject(row.payload.orEmpty()).optString("content") }.getOrDefault("")
+                val statuses = runCatching { JSONArray(body.substringAfter("【本机执行结果】")) }.getOrNull()
+                val state = if (statuses?.length()==1) when (statuses.optJSONObject(0)?.optString("status")) {
+                    "done" -> "已执行"
+                    "cancelled" -> "已取消"
+                    else -> "需核实"
+                } else "需逐项核实"
+                history.put(assistant("本机执行结果（历史）：$state。当前状态需重新核实。"))
+                return@forEach
+            }
+            if (row.role=="assistant" && row.content?.containsInternalReceipt()==true) return@forEach
             if (row.kind == StructuredSnapshots.KIND) {
                 val text = StructuredSnapshots.plainText(row.payload) ?: return@forEach
                 history.put(JSONObject().put("role", "assistant").put("content", "【历史回复】$text"))
