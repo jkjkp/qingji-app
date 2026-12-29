@@ -68,27 +68,29 @@ internal fun ActivityHeatmapCard(
     val colors = QingjiDesign.colors.heatmapScale
     val activeDays = counts.count { it.value > 0 }
     val total = counts.values.sum()
-    QingjiSurface(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(QingjiSpacing.CardPadding)) {
-            // 以数据摘要替代标题，作为卡片顶部左侧的视觉锚点；正文色比月份坐标轴更醒目。
-            Text(
-                if (total == 0) "近 12 个月 · 还没有活动" else "近 12 个月 · 活跃 $activeDays 天 · 共 $total 次",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(Modifier.height(QingjiSpacing.GapMd))
-            // 浮窗锚点和图表共用一个布局位置，避免列间距将图例向下挤。
-            Box { Heatmap(counts, range, date, colors, onDayChange, onOpenDay) }
-            Spacer(Modifier.height(QingjiSpacing.GapSm))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                Text("少", style = MaterialTheme.typography.smallMetadata, color = muted)
-                colors.forEach { color ->
-                    Box(
-                        Modifier.padding(horizontal = 2.dp).size(12.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(color),
-                    )
+    Column(Modifier.fillMaxWidth()) {
+        // 仿 GitHub 贡献图：摘要置于卡片外上方、与卡片左缘对齐，作为图表标题。
+        Text(
+            if (total == 0) "近 12 个月 · 还没有活动" else "近 12 个月 · 活跃 $activeDays 天 · 共 $total 次",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(QingjiSpacing.GapSm))
+        QingjiSurface(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(QingjiSpacing.CardPadding)) {
+                // 浮窗锚点和图表共用一个布局位置，避免列间距将图例向下挤。
+                Box { Heatmap(counts, range, date, colors, onDayChange, onOpenDay) }
+                Spacer(Modifier.height(QingjiSpacing.GapSm))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    Text("少", style = MaterialTheme.typography.smallMetadata, color = muted)
+                    colors.forEach { color ->
+                        Box(
+                            Modifier.padding(horizontal = 2.dp).size(12.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(color),
+                        )
+                    }
+                    Text("多", style = MaterialTheme.typography.smallMetadata, color = muted)
                 }
-                Text("多", style = MaterialTheme.typography.smallMetadata, color = muted)
             }
         }
     }

@@ -106,11 +106,18 @@ class TopBarTypographyTest {
 
     private fun checkSelectionHeader(count: Int, action: String) {
         checkText("已选择 $count 项", FontWeight.SemiBold, 14.sp, 20.sp)
-        checkText("取消", FontWeight.Normal, 14.sp, 20.sp)
+        checkText("取消", FontWeight.Medium, 14.sp, 20.sp)
         checkText(action, FontWeight.Medium, 14.sp, 20.sp)
         for (label in listOf("取消", action)) {
             compose.onNodeWithText(label).assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
         }
+        // 习惯布局：全选/全不选在左，取消在右。
+        val toggle = compose.onNodeWithText(action).fetchSemanticsNode().boundsInRoot
+        val cancel = compose.onNodeWithText("取消").fetchSemanticsNode().boundsInRoot
+        assertTrue("$action left ${toggle.left} vs cancel ${cancel.left}", toggle.left < cancel.left)
+        val width = compose.onRoot().fetchSemanticsNode().boundsInRoot.width
+        assertTrue("$action center ${toggle.center.x} should be on left half", toggle.center.x < width / 2)
+        assertTrue("cancel center ${cancel.center.x} should be on right half", cancel.center.x > width / 2)
     }
 
     @Test fun taskTabAndSelectionHeaderUseLabelSize() {
@@ -129,8 +136,8 @@ class TopBarTypographyTest {
         compose.onNodeWithText("多选").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
         checkSelectionHeader(0, "全选")
         compose.onNodeWithText("全选").performClick()
-        checkSelectionHeader(1, "取消全选")
-        compose.onNodeWithText("取消全选").performClick()
+        checkSelectionHeader(1, "全不选")
+        compose.onNodeWithText("全不选").performClick()
         checkSelectionHeader(0, "全选")
     }
 
@@ -187,7 +194,7 @@ class TopBarTypographyTest {
         compose.onNodeWithText("多选").performClick()
         checkSelectionHeader(0, "全选")
         compose.onNodeWithText("全选").performClick()
-        checkSelectionHeader(30, "取消全选")
+        checkSelectionHeader(30, "全不选")
         compose.onNodeWithText("取消").performClick()
         checkText("记账类别管理")
     }

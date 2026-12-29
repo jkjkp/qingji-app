@@ -25,7 +25,6 @@ import cn.jkp.qingji.ui.components.QingjiBarTitle
 import cn.jkp.qingji.ui.components.QingjiTopBar
 import cn.jkp.qingji.ui.theme.QingjiSpacing
 import cn.jkp.qingji.ui.theme.barAction
-import cn.jkp.qingji.ui.theme.SecondaryActionWeight
 
 @Stable
 internal class Selection {
@@ -71,14 +70,23 @@ internal fun Selection.Header(
     val title = "已选择 ${ids.size} 项"
     val selectLabel = "全选"
     val actionStyle = MaterialTheme.typography.labelLarge
-    val cancelStyle = actionStyle.copy(fontWeight = SecondaryActionWeight)
+    val cancelStyle = actionStyle.copy(fontWeight = FontWeight.Medium)
     val countStyle = actionStyle.copy(fontWeight = FontWeight.SemiBold)
-    val cancel: @Composable () -> Unit = { QingjiBarAction("取消", textStyle = cancelStyle, onClick = ::close) }
+    // 左上角选范围（全选 ↔ 全不选），右上角退出；两者同字重，仅主色与中性色区分主次。
+    val cancel: @Composable () -> Unit = {
+        QingjiBarAction(
+            "取消",
+            textStyle = cancelStyle,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            onClick = ::close,
+        )
+    }
     val toggleAll: @Composable () -> Unit = {
         QingjiBarAction(
-            if (all) "取消全选" else selectLabel,
+            if (all) "全不选" else selectLabel,
             enabled = available.isNotEmpty(),
             textStyle = actionStyle,
+            contentColor = MaterialTheme.colorScheme.primary,
         ) {
             if (all) select(emptySet()) else onSelectAll(available)
         }
@@ -92,19 +100,32 @@ internal fun Selection.Header(
             measurer.measure(label, style).size.width + 2 * gap,
         )
         measurer.measure("已选择 ${available.size} 项", countStyle).size.width +
-            actionWidth("取消", cancelStyle) + maxOf(actionWidth("取消全选"), actionWidth(selectLabel)) +
-            2 * (QingjiSpacing.PageHorizontal.roundToPx() + gap)
+            actionWidth("取消", cancelStyle) + maxOf(actionWidth("全不选"), actionWidth(selectLabel)) +
+            2 * (QingjiSpacing.GapSm.roundToPx() + gap)
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (constraints.maxWidth >= required) {
-            QingjiTopBar(title, navigation = cancel, titleStyle = countStyle, actions = { toggleAll() })
+            QingjiTopBar(
+                title,
+                navigation = toggleAll,
+                titleStyle = countStyle,
+                horizontalPadding = QingjiSpacing.GapSm,
+                actions = { cancel() },
+            )
         } else {
-            Column(Modifier.fillMaxWidth().padding(horizontal = QingjiSpacing.PageHorizontal)) {
-                QingjiBarTitle(title, Modifier.padding(top = QingjiSpacing.GapSm), textStyle = countStyle)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    cancel()
-                    Spacer(Modifier.weight(1f))
+            Column(Modifier.fillMaxWidth()) {
+                QingjiBarTitle(
+                    title,
+                    Modifier.padding(horizontal = QingjiSpacing.PageHorizontal, vertical = QingjiSpacing.GapSm),
+                    textStyle = countStyle,
+                )
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = QingjiSpacing.GapSm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     toggleAll()
+                    Spacer(Modifier.weight(1f))
+                    cancel()
                 }
             }
         }

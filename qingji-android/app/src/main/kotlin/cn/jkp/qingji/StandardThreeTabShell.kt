@@ -4,9 +4,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -28,9 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -98,6 +95,12 @@ internal fun StandardThreeTabShell(
         val showNavigation = !selecting && tabAtRoot && editingTaskId == null && !inlineEditing && !searchOpen && !host.topOverlayActive
         val dockChat = selected == 2 && host.aiEnabled && showNavigation
         var taskBarHeight by rememberSaveable { mutableIntStateOf(0) }
+        var navigationBarHeight by remember { mutableIntStateOf(0) }
+        val ime = WindowInsets.ime
+        // 键盘只让对话内容避让，底栏固定在原位被键盘覆盖；内容同时扣除自身已避让的底栏高度。
+        val chatImeClearance = remember(ime, navigationBarHeight) {
+            ime.exclude(WindowInsets(bottom = navigationBarHeight))
+        }
         val rootInsets = when {
             dockChat -> WindowInsets.systemBars.union(WindowInsets.displayCutout)
             selected == 0 && inlineEditing -> WindowInsets.safeDrawing.union(WindowInsets.ime)
@@ -105,7 +108,10 @@ internal fun StandardThreeTabShell(
         }
         Column(Modifier.fillMaxSize().windowInsetsPadding(rootInsets)) {
             CompositionLocalProvider(LocalFeedbackHosted provides true) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                Box(
+                    Modifier.weight(1f).fillMaxWidth()
+                        .then(if (dockChat) Modifier.windowInsetsPadding(chatImeClearance) else Modifier),
+                ) {
                     val tabModifier = if (searchOpen) Modifier.fillMaxSize().clearAndSetSemantics {}
                         .padding(bottom = with(LocalDensity.current) { (if (selected == 0) taskBarHeight else 0).toDp() })
                         else Modifier.fillMaxSize()
@@ -161,7 +167,10 @@ internal fun StandardThreeTabShell(
                 }
             }
             if (showNavigation) StandardAdaptiveNavigationBar(
-                modifier = if (selected == 0) Modifier.onSizeChanged { taskBarHeight = it.height } else Modifier,
+                modifier = Modifier.onSizeChanged {
+                    navigationBarHeight = it.height
+                    if (selected == 0) taskBarHeight = it.height
+                },
                 dockChat = dockChat,
                 ai = host.aiEnabled,
                 selected = selected,
@@ -180,22 +189,19 @@ private fun StandardAdaptiveNavigationBar(
     selected: Int,
     onSelect: (Int) -> Unit,
 ) {
-    Box(modifier, contentAlignment = Alignment.BottomCenter) {
-        if (dockChat) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime))
-        val hideBar = dockChat && WindowInsets.isImeVisible
-        QingjiNavigationBar(
-            items = standardPages.take(if (ai) 3 else 2).mapIndexed { index, page ->
-                QingjiNavigationItem(
-                    label = stringResource(page.title),
-                    icon = { Icon(painterResource(page.icon), contentDescription = null) },
-                    onClick = { onSelect(index) },
-                    selected = index == selected,
-                )
-            },
-            modifier = if (hideBar) Modifier.clearAndSetSemantics { }.layout { measurable, constraints ->
-                val bar = measurable.measure(constraints)
-                layout(bar.width, bar.height) { }
-            } else Modifier.testTag("bottomNavigation"),
-        )
-    }
+    // 键盘展开时底栏保留原位被键盘逐帧覆盖，仅清除语义避免读屏摸到被遮挡的标签。
+    val coveredByIme = dockChat && WindowInsets.isImeVisible
+    QingjiNavigationBar(
+        items = standardPages.take(if (ai) 3 else 2).mapIndexed { index, page ->
+            QingjiNavigationItem(
+                label = stringResource(page.title),
+                icon = { Icon(painterResource(page.icon), contentDescription = null) },
+                onClick = { onSelect(index) },
+                selected = index == selected,
+            )
+        },
+        modifier = modifier.then(
+            if (coveredByIme) Modifier.clearAndSetSemantics {} else Modifier.testTag("bottomNavigation"),
+        ),
+    )
 }

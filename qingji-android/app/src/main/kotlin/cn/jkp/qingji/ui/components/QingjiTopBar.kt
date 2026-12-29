@@ -8,16 +8,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.jkp.qingji.ui.theme.QingjiSpacing
 import cn.jkp.qingji.ui.theme.barAction
@@ -29,11 +32,12 @@ fun QingjiTopBar(
     modifier: Modifier = Modifier,
     navigation: @Composable (() -> Unit)? = null,
     titleStyle: TextStyle = MaterialTheme.typography.barTitle,
+    horizontalPadding: Dp = QingjiSpacing.PageHorizontal,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
         modifier = modifier.fillMaxWidth().heightIn(min = QingjiSpacing.TopBarHeight)
-            .padding(horizontal = QingjiSpacing.PageHorizontal),
+            .padding(horizontal = horizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(QingjiSpacing.GapSm),
     ) {
@@ -63,6 +67,7 @@ internal fun QingjiBarAction(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     textStyle: TextStyle = MaterialTheme.typography.barAction,
+    contentColor: Color = Color.Unspecified,
     onClick: () -> Unit,
 ) {
     TextButton(
@@ -70,6 +75,8 @@ internal fun QingjiBarAction(
         enabled = enabled,
         modifier = modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
         contentPadding = PaddingValues(horizontal = QingjiSpacing.GapSm, vertical = QingjiSpacing.GapXs),
+        colors = if (contentColor == Color.Unspecified) ButtonDefaults.textButtonColors()
+        else ButtonDefaults.textButtonColors(contentColor = contentColor),
     ) {
         Text(label, style = textStyle)
     }
