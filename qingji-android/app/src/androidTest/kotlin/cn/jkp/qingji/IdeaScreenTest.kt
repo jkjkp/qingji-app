@@ -229,9 +229,10 @@ class IdeaScreenTest {
             compose.waitUntil(5000) { compose.onAllNodesWithText("生活").fetchSemanticsNodes().isNotEmpty() }
             val id = runBlocking { repo.observeTags().first().single().id }
             compose.waitUntil(5000) { compose.onAllNodesWithTag("tagRow-$id", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            // 标签胶囊（查看想法）与「⋯」两个可点节点。
             compose.onAllNodes(
                 hasClickAction() and hasAnyAncestor(hasTestTag("tagRow-$id")), useUnmergedTree = true,
-            ).assertCountEquals(1)
+            ).assertCountEquals(2)
             val rowMenu = hasContentDescription("更多操作：生活") and hasAnyAncestor(hasTestTag("tagRow-$id"))
             compose.onNode(rowMenu).performClick()
             compose.onNodeWithText("删除标签").performClick()

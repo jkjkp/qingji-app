@@ -24,7 +24,8 @@ internal val IdeaLabelTexts = LabelPaneTexts(
         "「$name」及其关联将永久删除，历史想法不再显示该标签（当前影响 $usage 条想法的关联），不可恢复。"
     },
     deletedSection = "已删除标签",
-    detailAction = "查看想法",
+    deletedEmpty = "没有已删除的标签",
+    openAction = "查看想法",
 )
 
 /** 记账类别的文案；与想法标签共享同一套界面，但类别必填、单选、参与统计。 */
@@ -50,4 +51,6 @@ internal val LedgerLabelTexts = LabelPaneTexts(
         else "「$name」将永久删除且不可恢复；若仍有已删除账目引用它，也会被拒绝。"
     },
     deletedSection = "已删除类别",
+    deletedEmpty = "没有已删除的类别",
+    openAction = "查看账目",
 )

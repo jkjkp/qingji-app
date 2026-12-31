@@ -53,6 +53,8 @@ interface LedgerDao {
     fun entriesInPeriod(start: Long, end: Long): List<LedgerEntryEntity>
     @Query(ENTRIES)
     fun observeEntries(start: Long, end: Long): Flow<List<LedgerEntryEntity>>
+    @Query("SELECT * FROM ledger_entry WHERE is_deleted = 0 AND category_id = :categoryId ORDER BY occurred_time DESC, id DESC")
+    fun observeCategoryEntries(categoryId: Long): Flow<List<LedgerEntryEntity>>
     @Query(TOTALS)
     fun periodTotals(start: Long, end: Long, category: Long? = null): LedgerTotals
     @Query(TOTALS)

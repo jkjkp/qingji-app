@@ -1,12 +1,10 @@
 package cn.jkp.qingji.ui.components
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -52,7 +50,7 @@ fun QingjiTile(
     )
 }
 
-/** Muted section label followed by the hairline the prototype draws after it. */
+/** Muted section label, optional trailing count right-aligned; grouped by whitespace, no rule. */
 @Composable
 fun QingjiSectionHead(text: String, modifier: Modifier = Modifier, trailing: String? = null) {
     Row(
@@ -61,7 +59,7 @@ fun QingjiSectionHead(text: String, modifier: Modifier = Modifier, trailing: Str
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(text, style = MaterialTheme.typography.metadata, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Box(Modifier.weight(1f).height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
+        Spacer(Modifier.weight(1f))
         trailing?.let {
             Text(it, style = MaterialTheme.typography.smallMetadata, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

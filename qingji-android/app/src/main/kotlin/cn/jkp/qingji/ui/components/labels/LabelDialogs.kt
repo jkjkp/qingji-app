@@ -87,6 +87,7 @@ internal fun LabelPurgeDialog(
             TextButton(
                 onClick = onConfirm,
                 enabled = !busy,
+                modifier = Modifier.testTag("purgeConfirm"),
                 colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
                     contentColor = MaterialTheme.colorScheme.error,
                 ),

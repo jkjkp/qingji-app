@@ -39,6 +39,8 @@ class LedgerRepository(internal val db: QingjiDatabase, internal val time: TimeP
     suspend fun daily(start: Long,end: Long,category: Long?) = entries.daily(start,end,category)
     fun observeCategories() = categories.observeAll()
     fun observeEntries(start: Long, end: Long) = entries.observeEntries(start, end)
+    /** 类别详情用：该类别下全部未删除账目，按发生时间倒序。 */
+    fun observeCategoryEntries(categoryId: Long) = entries.observeCategoryEntries(categoryId)
     fun observeTotals(start: Long, end: Long, category: Long? = null) = entries.observeTotals(start, end, category)
     fun observeCategoryAmounts(start: Long, end: Long) = entries.observeCategoryAmounts(start, end)
 
@@ -157,7 +159,7 @@ class LedgerRepository(internal val db: QingjiDatabase, internal val time: TimeP
             DeleteKind.Category, categories::forDeletion, LedgerCategoryEntity::id, LedgerCategoryEntity::name,
             impact = { rows ->
                 val used = if (rows.size == 1) "已关联 ${categories.activeEntryCount(rows.single().id)} 条账目。" else ""
-                "${used}保留历史账目及关联，新增时不再显示这些类别。"
+                "${used}保留历史账目及关联，新增时不再显示这些类别；可在标签管理右上角「更多选项」的「已删除类别」中恢复。"
             },
             remove = { row, minimum ->
                 val token = maxOf(minimum, time.nowMillis(), Math.addExact(row.updateTime, 1))

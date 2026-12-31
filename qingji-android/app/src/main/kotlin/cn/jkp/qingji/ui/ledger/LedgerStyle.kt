@@ -25,7 +25,7 @@ internal fun refundChipColors(): QingjiChipColors {
     return QingjiChipColors(tone.container, tone.content)
 }
 
-/** Muted section label with the hairline the prototype draws after it. */
+/** Muted section label, optional trailing count right-aligned; grouped by whitespace, no rule. */
 @Composable
 internal fun LedgerSectionHead(text: String, modifier: Modifier = Modifier, trailing: String? = null) =
     QingjiSectionHead(text, modifier, trailing)

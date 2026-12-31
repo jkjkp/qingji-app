@@ -21,6 +21,7 @@ internal data class LabelPaneTexts(
     val purgeTitle: String,
     val purgeImpact: (name: String, usage: Int) -> String,
     val deletedSection: String,
-    /** 菜单里的详情入口文案；为空表示该对象没有详情页（记账类别）。 */
-    val detailAction: String? = null,
+    val deletedEmpty: String,
+    /** 点击标签进入详情的读屏动作文案；为空表示标签本身不可点（记账类别）。 */
+    val openAction: String? = null,
 )

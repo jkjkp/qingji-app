@@ -1,6 +1,7 @@
 package cn.jkp.qingji.ui.labels
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,23 +26,27 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cn.jkp.qingji.data.idea.IdeaTagEntity
 import cn.jkp.qingji.data.idea.IdeaWithTags
 import cn.jkp.qingji.domain.time.SystemTimeProvider
+import cn.jkp.qingji.ui.components.ActionIcon
 import cn.jkp.qingji.ui.components.QingjiBackButton
 import cn.jkp.qingji.ui.components.QingjiChip
+import cn.jkp.qingji.ui.components.QingjiIcon
 import cn.jkp.qingji.ui.components.QingjiSurface
 import cn.jkp.qingji.ui.components.QingjiTopBar
 import cn.jkp.qingji.ui.components.qingjiChipColors
+import cn.jkp.qingji.ui.designsystem.locals.QingjiDesign
 import cn.jkp.qingji.ui.theme.QingjiSpacing
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** 标签详情：查看使用该标签的想法、移除成员，或多选加入新成员（对应微信「标签详情」）。 */
+/** 标签详情：查看使用该标签的想法、移除成员，或多选加入新成员（对应微信「标签详情」）；点顶部标签可改名。 */
 @Composable
 internal fun IdeaTagDetail(
     tag: IdeaTagEntity,
@@ -50,6 +55,7 @@ internal fun IdeaTagDetail(
     onClose: () -> Unit,
     onRemoveIdea: (Long) -> Unit,
     onAddIdeas: (Set<Long>) -> Unit,
+    onEditTag: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -80,7 +86,21 @@ internal fun IdeaTagDetail(
             ) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        QingjiChip(tag.name, qingjiChipColors(tag.name))
+                        // 顶部标签即改名入口：点击弹名称对话框，右侧小铅笔提示可编辑。
+                        Row(
+                            Modifier.heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(QingjiDesign.shapes.chipRadius))
+                                .clickable(enabled = !busy, onClickLabel = "修改标签", onClick = onEditTag)
+                                .testTag("tagDetailEdit"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            QingjiChip(tag.name, qingjiChipColors(tag.name))
+                            QingjiIcon(
+                                ActionIcon.Edit, null, size = 14.dp,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         Spacer(Modifier.weight(1f))
                         Text(
                             "${members.size} 条想法",

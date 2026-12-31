@@ -1,29 +1,15 @@
 package cn.jkp.qingji.ui.labels
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,13 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cn.jkp.qingji.rememberAppContainer
 import cn.jkp.qingji.ui.components.ActionIcon
@@ -57,6 +38,8 @@ import cn.jkp.qingji.ui.components.deletion.rememberDeletion
 import cn.jkp.qingji.ui.components.labels.LabelItem
 import cn.jkp.qingji.ui.components.labels.LabelManagerPane
 import cn.jkp.qingji.ui.components.labels.LabelNameDialog
+import cn.jkp.qingji.ui.components.labels.LabelRenameDialogs
+import cn.jkp.qingji.ui.components.labels.rememberLabelRenameFlow
 import cn.jkp.qingji.data.idea.IdeaRepository
 import cn.jkp.qingji.data.idea.addTagToIdeas
 import cn.jkp.qingji.data.idea.mergeTag
@@ -71,6 +54,7 @@ import cn.jkp.qingji.data.ledger.purgeCategory
 import cn.jkp.qingji.data.ledger.restoreDeletedCategory
 import cn.jkp.qingji.ui.theme.QingjiSpacing
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flowOf
 
 /** 统一标签管理页的两个分区。 */
 enum class LabelTab { Idea, Category }
@@ -94,9 +78,12 @@ fun LabelScreen(
     val state = remember(scope) { LabelActionState(scope) }
     var tabIndex by rememberSaveable(initialTab) { mutableIntStateOf(if (initialTab == LabelTab.Category) 1 else 0) }
     var detailTagId by rememberSaveable { mutableLongStateOf(0L) }
+    var detailCategoryId by rememberSaveable { mutableLongStateOf(0L) }
     var readError by remember { mutableStateOf<String?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var addText by remember { mutableStateOf("") }
+    var showDeleted by rememberSaveable { mutableStateOf(false) }
+    val detailRename = rememberLabelRenameFlow()
 
     val ideaSelection = remember { Selection() }
     val ledgerSelection = remember { Selection() }
@@ -118,6 +105,10 @@ fun LabelScreen(
     val categoryUsage by remember(ledgerRepo) {
         ledgerRepo.observeCategoryUsage().catch { readError = "类别读取失败，请返回重试" }
     }.collectAsState(initial = emptyMap())
+    val categoryEntries by remember(ledgerRepo, detailCategoryId) {
+        if (detailCategoryId == 0L) flowOf(emptyList())
+        else ledgerRepo.observeCategoryEntries(detailCategoryId).catch { readError = "账目读取失败，请返回重试" }
+    }.collectAsState(initial = emptyList())
 
     val ideaItems = remember(tags, ideaUsage) {
         tags.filter { !it.isDeleted }.map { LabelItem(it.id, it.name, ideaUsage[it.id] ?: 0) }
@@ -133,10 +124,34 @@ fun LabelScreen(
         categories.filter { it.isDeleted }.map { LabelItem(it.id, it.name, categoryUsage[it.id] ?: 0) }
     }
     val detailTag = tags.firstOrNull { it.id == detailTagId && !it.isDeleted }
+    val detailCategory = categories.firstOrNull { it.id == detailCategoryId && !it.isDeleted }
     LaunchedEffect(detailTagId, tags) { if (detailTagId != 0L && detailTag == null) detailTagId = 0L }
+    LaunchedEffect(detailCategoryId, categories) {
+        if (detailCategoryId != 0L && detailCategory == null) detailCategoryId = 0L
+    }
+    val paneTexts = if (tabIndex == 0) IdeaLabelTexts else LedgerLabelTexts
+    val deletedItems = if (tabIndex == 0) deletedTags else deletedCategories
 
     Column(modifier.fillMaxWidth()) {
-        if (detailTag != null) {
+        if (showDeleted) {
+            DeletedLabelsPage(
+                texts = paneTexts,
+                items = deletedItems,
+                busy = state.busy,
+                onBack = { showDeleted = false },
+                onRestore = { item ->
+                    state.perform {
+                        if (tabIndex == 0) ideaRepo.restoreDeletedTag(item.id) else ledgerRepo.restoreDeletedCategory(item.id)
+                    }
+                },
+                onPurge = { item ->
+                    state.perform {
+                        if (tabIndex == 0) ideaRepo.purgeTag(item.id) else ledgerRepo.purgeCategory(item.id)
+                    }
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+        } else if (detailTag != null) {
             IdeaTagDetail(
                 tag = detailTag,
                 ideas = ideas.orEmpty(),
@@ -144,6 +159,20 @@ fun LabelScreen(
                 onClose = { detailTagId = 0L },
                 onRemoveIdea = { ideaId -> state.perform { ideaRepo.removeTagFromIdeas(detailTag.id, listOf(ideaId)) } },
                 onAddIdeas = { ids -> state.perform { ideaRepo.addTagToIdeas(detailTag.id, ids) } },
+                onEditTag = {
+                    detailRename.request(LabelItem(detailTag.id, detailTag.name, ideaUsage[detailTag.id] ?: 0))
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+        } else if (detailCategory != null) {
+            CategoryDetail(
+                category = detailCategory,
+                entries = categoryEntries,
+                busy = state.busy,
+                onClose = { detailCategoryId = 0L },
+                onEditCategory = {
+                    detailRename.request(LabelItem(detailCategory.id, detailCategory.name, categoryUsage[detailCategory.id] ?: 0))
+                },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
         } else {
@@ -160,6 +189,7 @@ fun LabelScreen(
                             enabled = !state.busy && activeItems.isNotEmpty(),
                             textStyle = MaterialTheme.typography.labelLarge,
                         )
+                        if (deletedItems.isNotEmpty()) DeletedItemsMenu(paneTexts, deletedItems.size) { showDeleted = true }
                     },
                 )
             }
@@ -172,35 +202,29 @@ fun LabelScreen(
                 state.clearError()
                 tabIndex = next
             }
-            val paneTexts = if (tabIndex == 0) IdeaLabelTexts else LedgerLabelTexts
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (tabIndex == 0) {
                     LabelManagerPane(
                         items = ideaItems,
-                        deletedItems = deletedTags,
                         busy = state.busy,
                         texts = paneTexts,
                         selection = ideaSelection,
                         deletion = ideaDeletion,
                         onRename = { id, name -> state.perform { ideaRepo.renameTag(id, name) } },
                         onMerge = { source, target -> state.perform { ideaRepo.mergeTag(source, target) } },
-                        onRestore = { item -> state.perform { ideaRepo.restoreDeletedTag(item.id) } },
-                        onPurge = { item -> state.perform { ideaRepo.purgeTag(item.id) } },
                         onOpen = { item -> detailTagId = item.id },
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
                     LabelManagerPane(
                         items = categoryItems,
-                        deletedItems = deletedCategories,
                         busy = state.busy,
                         texts = paneTexts,
                         selection = ledgerSelection,
                         deletion = ledgerDeletion,
                         onRename = { id, name -> state.perform { ledgerRepo.renameCategory(id, name) } },
                         onMerge = { source, target -> state.perform { ledgerRepo.mergeCategory(source, target) } },
-                        onRestore = { item -> state.perform { ledgerRepo.restoreDeletedCategory(item.id) } },
-                        onPurge = { item -> state.perform { ledgerRepo.purgeCategory(item.id) } },
+                        onOpen = { item -> detailCategoryId = item.id },
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -234,62 +258,20 @@ fun LabelScreen(
             },
         )
     }
-}
-
-/** 下划线文字页签：复用待办状态标签的语言，选中项近黑字 500 + 2.5dp 下划线，不用实心胶囊。 */
-@Composable
-private fun LabelTabs(selected: Int, onSelect: (Int) -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = QingjiSpacing.PageHorizontal).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(22.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            LabelTabItem("想法标签", selected == 0, Modifier.testTag("labelTab-idea")) { onSelect(0) }
-            LabelTabItem("记账类别", selected == 1, Modifier.testTag("labelTab-category")) { onSelect(1) }
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    }
-}
-
-/** 触控区保持 48dp；水波纹只画在文字与下划线外的小圆角范围，避免整块灰色矩形。 */
-@Composable
-private fun LabelTabItem(text: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    Column(
-        modifier
-            .heightIn(min = 48.dp)
-            .selectable(
-                selected = selected,
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Tab,
-                onClick = onClick,
-            )
-            .padding(horizontal = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Bottom,
-    ) {
-        Column(
-            Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .indication(interaction, ripple(color = MaterialTheme.colorScheme.primary))
-                .padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 2.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(6.dp))
-            Box(
-                Modifier.width(20.dp).height(2.5.dp).background(
-                    if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                    RoundedCornerShape(2.dp),
-                ),
-            )
-        }
-    }
+    // 详情页改名：成功则标题胶囊随 tags / categories 流刷新；撞名合并后源项消失，详情页由上方 LaunchedEffect 退回列表。
+    val detailIsCategory = detailCategory != null
+    LabelRenameDialogs(
+        flow = detailRename,
+        items = if (detailIsCategory) categoryItems else ideaItems,
+        busy = state.busy,
+        texts = if (detailIsCategory) LedgerLabelTexts else IdeaLabelTexts,
+        onRename = { id, name ->
+            if (detailIsCategory) state.perform { ledgerRepo.renameCategory(id, name) }
+            else state.perform { ideaRepo.renameTag(id, name) }
+        },
+        onMerge = { source, target ->
+            if (detailIsCategory) state.perform { ledgerRepo.mergeCategory(source, target) }
+            else state.perform { ideaRepo.mergeTag(source, target) }
+        },
+    )
 }

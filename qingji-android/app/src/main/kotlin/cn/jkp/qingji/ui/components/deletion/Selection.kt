@@ -167,13 +167,15 @@ internal fun Selection.Item(
     enabled: Boolean = true,
     onSelect: () -> Unit = { if (active) toggle(id) else begin(id) },
     open: (() -> Unit)? = null,
+    openLabel: String? = null,
     content: @Composable (checked: Boolean) -> Unit,
 ) {
     if (!active) {
         // open 为空表示该卡片本身不可点（无涟漪、无点击语义），只保留长按进入多选。
         val tap = if (open != null) {
             Modifier.combinedClickable(
-                onClick = open, enabled = enabled, onLongClickLabel = "多选", onLongClick = onSelect,
+                onClick = open, enabled = enabled, onClickLabel = openLabel,
+                onLongClickLabel = "多选", onLongClick = onSelect,
             )
         } else {
             Modifier

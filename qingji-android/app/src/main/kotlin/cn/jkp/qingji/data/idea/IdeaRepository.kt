@@ -163,7 +163,7 @@ class IdeaRepository(
             DeleteKind.Tag, tags::forDeletion, IdeaTagEntity::id, IdeaTagEntity::name,
             impact = { rows ->
                 val used = if (rows.size == 1) "已关联 ${tags.activeIdeaCount(rows.single().id)} 条想法。" else ""
-                "${used}保留历史想法及关联，新增时不再显示这些标签。"
+                "${used}保留历史想法及关联，新增时不再显示这些标签；可在标签管理右上角「更多选项」的「已删除标签」中恢复。"
             },
             remove = { row, minimum ->
                 val token = maxOf(minimum, time.nowMillis(), Math.addExact(row.updateTime, 1))
