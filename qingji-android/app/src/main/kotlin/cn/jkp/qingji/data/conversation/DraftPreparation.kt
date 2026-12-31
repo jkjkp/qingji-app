@@ -4,6 +4,7 @@ import cn.jkp.qingji.data.conversation.session.SessionProposal
 import cn.jkp.qingji.data.conversation.session.SessionState
 import cn.jkp.qingji.data.conversation.session.SessionTurn
 import cn.jkp.qingji.domain.task.RepeatRule
+import cn.jkp.qingji.domain.task.adoptReminderDeadline
 import java.util.UUID
 import org.json.JSONException
 import org.json.JSONObject
@@ -57,6 +58,8 @@ internal class DraftPreparation(
         val sources = if ((call.name=="propose_edit" || v3 && call.name=="propose_task") && kind=="task" && !postpone)
             after.prepareTaskEdit(before,keys,origins) else origins
         if (call.name != "propose_delete" && call.name != "propose_label") records.normalize(kind,after,id?.let { before },keys)
+        // 新建待办只有固定提醒、没有起止时，提醒时刻即待办时间；已有记录与确认前复核不改写。
+        if (call.name == "propose_task" && kind == "task" && id == null) after.adoptReminderDeadline()
         var slotBefore: JSONObject? = null
         if (call.name == "complete_task") {
             if (!v3) require(explicitCompletion(original?.content.orEmpty(),before,after))

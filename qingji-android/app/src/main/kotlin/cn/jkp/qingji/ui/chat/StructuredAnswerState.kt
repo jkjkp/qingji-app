@@ -52,9 +52,6 @@ internal fun StructuredAnswerPanel(
         when (state) {
             StructuredAnswerState.Waiting -> {
                 Text("正在整理回答…", modifier = Modifier.testTag("structured-waiting"))
-                Text("展示内容一次返回，通常需要几秒",
-                    style = MaterialTheme.typography.metadata,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             is StructuredAnswerState.Ready -> Blocks(state.message, catalog, onOpen, onPrompt, valueText)
             is StructuredAnswerState.Stopped -> {

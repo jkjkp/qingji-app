@@ -36,8 +36,6 @@ internal fun TaskViewDrawerContent(view: String, onSelectView: (String) -> Unit,
                 modifier = Modifier.padding(horizontal = 12.dp),
             )
         }
-        Text("选择日、周、月或年查看待办，点关闭返回列表。",
-            Modifier.padding(24.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

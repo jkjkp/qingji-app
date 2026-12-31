@@ -3,6 +3,7 @@ package cn.jkp.qingji.ui.components.deletion
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
@@ -10,12 +11,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -133,18 +137,26 @@ internal fun Selection.Header(
 }
 
 @Composable
-internal fun Selection.DeleteBar(controller: DeleteController?, after: () -> Unit = {}) {
+internal fun Selection.DeleteBar(
+    controller: DeleteController?,
+    after: () -> Unit = {},
+    extra: (@Composable () -> Unit)? = null,
+) {
     if (!active) return
     Surface(tonalElevation = 2.dp) {
-        TextButton(
-            onClick = { controller?.request(ids) { close(); after() } },
-            enabled = ids.isNotEmpty() && controller != null && !controller.pending,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("deleteSelection"),
-            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-        ) {
-            DeleteIcon()
-            Spacer(Modifier.width(8.dp))
-            Text(ids.size.toString(), Modifier.clearAndSetSemantics { contentDescription = "删除选中的 ${ids.size} 项" })
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (extra != null) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { extra() }
+            TextButton(
+                onClick = { controller?.request(ids) { close(); after() } },
+                enabled = ids.isNotEmpty() && controller != null && !controller.pending,
+                modifier = (if (extra != null) Modifier.weight(1f) else Modifier.fillMaxWidth())
+                    .heightIn(min = 56.dp).testTag("deleteSelection"),
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) {
+                DeleteIcon()
+                Spacer(Modifier.width(8.dp))
+                Text(ids.size.toString(), Modifier.clearAndSetSemantics { contentDescription = "删除选中的 ${ids.size} 项" })
+            }
         }
     }
 }
@@ -154,13 +166,21 @@ internal fun Selection.Item(
     id: Long,
     enabled: Boolean = true,
     onSelect: () -> Unit = { if (active) toggle(id) else begin(id) },
-    open: () -> Unit,
+    open: (() -> Unit)? = null,
     content: @Composable (checked: Boolean) -> Unit,
 ) {
     if (!active) {
-        Box(Modifier.fillMaxWidth().combinedClickable(
-            onClick = open, enabled = enabled, onLongClickLabel = "多选", onLongClick = onSelect,
-        )) { content(false) }
+        // open 为空表示该卡片本身不可点（无涟漪、无点击语义），只保留长按进入多选。
+        val tap = if (open != null) {
+            Modifier.combinedClickable(
+                onClick = open, enabled = enabled, onLongClickLabel = "多选", onLongClick = onSelect,
+            )
+        } else {
+            Modifier
+                .pointerInput(enabled, id) { if (enabled) detectTapGestures(onLongPress = { onSelect() }) }
+                .semantics { if (enabled) onLongClick(label = "多选") { onSelect(); true } }
+        }
+        Box(Modifier.fillMaxWidth().then(tap)) { content(false) }
         return
     }
     val checked = enabled && id in ids

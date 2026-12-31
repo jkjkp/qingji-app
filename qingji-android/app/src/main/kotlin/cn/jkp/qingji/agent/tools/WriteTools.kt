@@ -11,7 +11,7 @@ private val fields = mapOf("task" to taskFields,"entry" to entryFields,"idea" to
 private val bools = setOf("startReminder","dueReminder","refund","explicit","undone")
 
 fun writeTools(): List<Tool> = listOf(
-    WriteTool("task","新建待办。日期 YYYY-MM-DD，时刻 HH:mm。最早可办用 startDate/startTime，最迟完成用 dueDate/dueTime，可同时填写。不要擅自给时间下限添加偏移或截止。用户指定提醒用 reminderPlan，模糊时刻先问，不能把提醒当作备注或截止。未指定时省略提醒字段。repeatRule 格式 DAILY|首次日期|日号列表|时刻列表|结束日期|配额，列表用英文逗号，空项保留。周期还可 WEEKLY/MONTHLY/YEARLY。",taskFields,listOf("title")),
+    WriteTool("task","新建待办。日期 YYYY-MM-DD，时刻 HH:mm。最早可办用 startDate/startTime，最迟完成用 dueDate/dueTime，可同时填写。不要擅自给时间下限添加偏移或截止。提醒用 reminderPlan，模糊先问，别写备注；新建只给提醒时刻且无起止时写为截止。未指定时省略。repeatRule 格式 DAILY|首次日期|日号列表|时刻列表|结束日期|配额，列表用英文逗号，空项保留。周期还可 WEEKLY/MONTHLY/YEARLY。",taskFields,listOf("title")),
     WriteTool("entry","记账，amount 是元的十进制字符串，type 为 expense 或 income，category 是现有类别名称。title 是简短收支事项，note 仅放店名、地点、同行人等补充信息，均可省略。",entryFields,listOf("amount","type","category")),
     WriteTool("idea","记录想法，title 为可选简短标题，tags 可选，逗号分隔。",ideaFields,listOf("content")),
     WriteTool("edit","按查询得到的 kind(task/entry/idea) 和正整数 id 修改，仅传变动字段；推迟待办时只传 postponeTo（新的开始日 YYYY-MM-DD，无开始则为新截止日）和可选 postponeTime（HH:mm），本地保留跨度。仅修改截止才传 dueDate、dueTime。",listOf("kind","id","postponeTo","postponeTime")+fields.values.flatten(),listOf("kind","id")),

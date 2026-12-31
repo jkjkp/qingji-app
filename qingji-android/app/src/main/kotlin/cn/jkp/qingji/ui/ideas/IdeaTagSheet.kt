@@ -115,8 +115,6 @@ internal fun IdeaTagSheet(
                                 Text(if (restore) "恢复并选用「$name」" else "新建并选用「$name」",
                                     style = MaterialTheme.typography.titleMedium)
                             }
-                            Text(if (restore) "保存想法后，标签库中会恢复此标签。" else "点选后添加，随想法一起保存。",
-                                color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }

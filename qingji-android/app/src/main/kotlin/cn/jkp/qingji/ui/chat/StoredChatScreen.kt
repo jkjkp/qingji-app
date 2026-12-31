@@ -98,7 +98,6 @@ internal fun chatAtRoot(kind: String, history: Boolean): Boolean = kind.isEmpty(
     }
     val window = pager.window
     val slice = window?.slice
-    val summaries = slice?.summaries ?: snapshot?.summaries ?: 0
     val interactions = slice?.interactions.orEmpty()
     val turn = slice?.turn
     val scope = rememberCoroutineScope()
@@ -178,7 +177,7 @@ internal fun chatAtRoot(kind: String, history: Boolean): Boolean = kind.isEmpty(
     val laterStatus = pager.direction in setOf(Direction.Later,Direction.Latest,Direction.Refresh) &&
         chat.isNotEmpty() && pager.status!=PageStatus.Idle
     val earlierStatus = hasEarlier || atStart || (!laterStatus && pager.status!=PageStatus.Idle)
-    val headers = listOf(queued > 0, summaries > 0, earlierStatus).count { it }
+    val headers = listOf(queued > 0, earlierStatus).count { it }
     val showContinue = !busy && turn?.conversationId == cid && turn.status != "terminal" && !turn.detachedDraft &&
         interactions.none { it.turnId == turn.id && it.decisionStatus == "pending" }
     // 终止回合的错误只存在回合行上，不显示就会像模型没回复；附原文重发比让用户重打更省事。
@@ -226,15 +225,15 @@ internal fun chatAtRoot(kind: String, history: Boolean): Boolean = kind.isEmpty(
                         if (pending != null && !busy) state.selected = pending
                     } }) { Text("待归纳 $queued 条 · 查看", fontWeight = SecondaryActionWeight) }
                 }
-                if (summaries > 0) item(key="summary-info") {
-                    Text("早期对话已归纳，原文仍保留",style=MaterialTheme.typography.smallMetadata,
-                        color=MaterialTheme.colorScheme.onSurfaceVariant)
-                }
                 if (earlierStatus) item(key = "chat-earlier") { HistoryStatus(pager,atStart,passive=laterStatus) }
                 if (chat.isEmpty() && state.restoredSession && (cid.isEmpty() ||
                     (window!=null && !hasEarlier && !newer && pager.canLoad))) item {
                     Text("把琐事放下，\n从一句话开始。",style=MaterialTheme.typography.headlineMedium)
-                    Text("记待办、记开销，或留住一个想法。",color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("午饭花了 25", "明天上午 10 点开会", "记一个想法：周末去爬山").forEach { hint ->
+                            QingjiOutlinedButton(hint, { state.draft = hint })
+                        }
+                    }
                 }
                 itemsIndexed(chat, key = { _, it -> it.id }, contentType = { _, it -> it.role }) { index, message ->
                     ChatMessageItem(message, busy, blocked, actions, leadingTurnGap = index > 0 && message.user && message.replyTo == null)

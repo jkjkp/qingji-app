@@ -9,7 +9,7 @@ import org.junit.Test
 class BottomNavigationRulesTest {
     @Test fun mineRootOnlyAtOverview() {
         assertTrue(mineAtRoot("我的"))
-        listOf("设置", "AI 模型", "厂商详情", "账单", "记账类别管理", "想法", "想法标签管理", "搜索")
+        listOf("设置", "AI 模型", "厂商详情", "账单", "标签管理", "想法", "搜索")
             .forEach { assertFalse("子页 $it 不应显示底栏", mineAtRoot(it)) }
     }
 

@@ -34,8 +34,6 @@ internal fun SettingsScreen(
     theme: String,
     onThemeChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    onCategories: () -> Unit,
-    onTags: () -> Unit,
     onHealth: () -> Unit,
     onLlmConfig: () -> Unit,
     uiStyle: String = DEFAULT_UI_PACK_ID,
@@ -72,20 +70,6 @@ internal fun SettingsScreen(
         item {
             SettingsGroup("记录与提醒") {
                 DefaultTimeSetting(onHealth)
-                SettingsDivider()
-                SettingsRow(
-                    title = "记账类别管理",
-                    subtitle = "增删类别，历史账目保留",
-                    showChevron = true,
-                    onClick = onCategories,
-                )
-                SettingsDivider()
-                SettingsRow(
-                    title = "想法标签管理",
-                    subtitle = "增删标签，历史想法保留",
-                    showChevron = true,
-                    onClick = onTags,
-                )
             }
         }
         item { BackupSetting() }
@@ -95,7 +79,6 @@ internal fun SettingsScreen(
                     val activeStyleName = availableStyles.firstOrNull { it.id == uiStyle }?.displayName ?: "经典极简"
                     SettingsRow(
                         title = "主题与风格预览",
-                        subtitle = "可视化切换界面风格与明暗模式",
                         trailingText = "$activeStyleName · $theme",
                         showChevron = true,
                         onClick = onAppearance,
@@ -135,13 +118,6 @@ internal fun SettingsScreen(
                                 )
                             }
                         }
-                        availableStyles.firstOrNull { it.id == uiStyle }?.subtitle?.let { desc ->
-                            Text(
-                                desc,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
                     }
                 }
                 SettingsDivider()
@@ -161,11 +137,6 @@ internal fun SettingsScreen(
                             })
                         }
                     }
-                    Text(
-                        "按所选类型展示热力图。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
         }

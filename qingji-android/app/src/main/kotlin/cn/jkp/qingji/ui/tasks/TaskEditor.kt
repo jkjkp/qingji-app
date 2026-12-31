@@ -36,6 +36,7 @@ import cn.jkp.qingji.rememberAppContainer
 import cn.jkp.qingji.ui.components.QingjiBackButton
 import cn.jkp.qingji.ui.components.QingjiTextField
 import cn.jkp.qingji.ui.components.ReminderOptions
+import cn.jkp.qingji.ui.components.InlineNotice
 import cn.jkp.qingji.ui.components.TaskDateTimeRow
 import cn.jkp.qingji.ui.theme.sectionTitle
 import java.time.Instant
@@ -265,13 +266,12 @@ internal fun TaskEditor(
         if (task != null && reminders.items.any { it.anchor == "fixed" } &&
             (task.startDate.orEmpty() != startDate || task.startTime.orEmpty() != startTime ||
                 task.dueDate.orEmpty() != dueDate || task.dueTime.orEmpty() != dueTime)) {
-            Text("指定日期的提醒会保留原时间，可在提醒中调整。", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall)
+            InlineNotice("指定日期的提醒会保留原时间，可在提醒中调整。")
         }
         if (repository != null) {
             TaskStyleEditor(repository, typeId) { typeId = it }
         }
-        if (task?.repeatRule != null) Text("修改将应用于整组重复待办", style = MaterialTheme.typography.bodySmall)
+        if (task?.repeatRule != null) InlineNotice("修改将应用于整组重复待办")
         RepeatEditor(rule, (startDate.ifBlank { dueDate }).takeIf { it.isNotEmpty() }?.let(LocalDate::parse) ?: today, dueTime) { next ->
             rule = next
         }

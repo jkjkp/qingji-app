@@ -2,6 +2,7 @@ package cn.jkp.qingji.agent.loop
 
 import cn.jkp.qingji.domain.interaction.DecisionStatus
 import cn.jkp.qingji.domain.task.ReminderPlan
+import cn.jkp.qingji.domain.task.ReminderSpec
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -46,6 +47,28 @@ class V3ConversationTest : V3LoopFixture() {
         assertEquals(DecisionStatus.Skipped,card(first).decisionStatus)
         assertTrue(runCatching { submitNew(operation) }.isFailure || taskList().size==1)
         assertEquals(1,taskList().size)
+    }
+
+    @Test fun newTaskWithOnlyReminderTimeIsScheduledAndStillRemindsAtThatTime() = scenario {
+        val at="2026-12-26T22:09"
+        val strong=JSONObject().put("items",JSONArray().put(JSONObject().put("anchor","fixed")
+            .put("at",at).put("strength","strong")))
+        val turn=input("40分钟后提醒我收衣服")
+        posted(turn,task("收衣服","reminderPlan" to strong))
+        val fields=fields(turn)
+        assertEquals("2026-12-26",fields.getString("dueDate"))
+        assertEquals("22:09",fields.getString("dueTime"))
+        assertTrue(fields.optString("startDate").isBlank())
+        assertEquals(listOf(ReminderSpec("due",strength="strong")),
+            ReminderPlan.decode(fields.getString("reminderPlan")).items)
+        assertTrue(fields.getBoolean("dueReminder"))
+        val origins=JSONObject(rows(turn).single().payload).getJSONObject("fieldOrigins")
+        for(key in listOf("dueDate","dueTime")) assertEquals("default",origins.getJSONObject(key).getString("source"))
+        submitNew(turn)
+        val saved=taskList().single()
+        assertEquals("2026-12-26",saved.dueDate)
+        assertEquals("22:09",saved.dueTime)
+        assertNull(saved.startDate)
     }
 
     @Test fun questionMarkCanCorrectBadDeadlineAndKeepBothEndpointsOnTheSameCard() = scenario {

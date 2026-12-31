@@ -47,9 +47,12 @@ internal suspend fun SessionState.reviewFor(
     if (call.name!=row.tool || row.tool !in directTools || !payload.optBoolean("explicit") ||
         payload.has("titleReview") || payload.has("pendingReminder") || payload.has("localEdit")) return null
     val origins = payload.getJSONObject("operationOrigins")
+    // 记账类别与收支方向是模型按原话映射的字段，允许标 model；金额、标题等其余字段仍须来自本条原话。
     if (origins.length()==0 || origins.keys().asSequence().any {
         val origin = origins.getJSONObject(it)
-        origin.optString("source")!="user" || origin.optLong("messageId")!=source.id
+        val from = origin.optString("source")
+        val mapped = row.tool=="propose_entry" && it in setOf("type","category") && from=="model"
+        (from!="user" && !mapped) || origin.optLong("messageId")!=source.id
     }) return null
     val action = if (row.tool=="complete_task") {
         if (row.targetId==null || !origins.has("id")) return null

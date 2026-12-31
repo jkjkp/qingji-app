@@ -29,9 +29,9 @@ data class LedgerInput(
 )
 data class DeletedEntry(val id: Long, val token: Long)
 
-class LedgerRepository(private val db: QingjiDatabase, private val time: TimeProvider = SystemTimeProvider) {
+class LedgerRepository(internal val db: QingjiDatabase, internal val time: TimeProvider = SystemTimeProvider) {
     private val entries = db.ledger()
-    private val categories = db.ledgerCategories()
+    internal val categories = db.ledgerCategories()
     private val activity = ActivityRecorder(db.activityEvents(), time)
     internal suspend fun read(query: LedgerQuery, cursor: String?, limit: Int) =
         db.withTransaction { entries.readLedger(query, cursor, limit) }

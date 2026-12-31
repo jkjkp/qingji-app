@@ -119,9 +119,10 @@ internal fun IdeaTagFilterSheet(
                     { QingjiIconButton(ActionIcon.Close, "清空搜索", Modifier.keyboardTap(KeyboardTap.KeepAndExecute)) { query = "" } }
                 },
             )
-            Text(if (selection.ids.size > 1) "同时包含已选的 ${selection.ids.size} 个标签" else "选择多个标签时，想法需同时包含这些标签",
-                Modifier.padding(vertical = 10.dp), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (selection.ids.size > 1) {
+                Text("同时包含已选 ${selection.ids.size} 个标签", Modifier.padding(vertical = 10.dp),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth(), state = list,
                 contentPadding = PaddingValues(bottom = 16.dp)) {
                 if (query.isBlank()) item(key = "untagged") {

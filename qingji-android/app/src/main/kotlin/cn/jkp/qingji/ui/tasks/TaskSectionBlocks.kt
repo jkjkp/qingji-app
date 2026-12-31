@@ -99,7 +99,9 @@ internal fun EmptyBlock(
             CheckCircleIcon(accentGreen(), Modifier.padding(bottom = 14.dp).size(40.dp))
         }
         Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(subtitle, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (subtitle.isNotBlank()) {
+            Text(subtitle, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (actionLabel != null && onAction != null) {
             QingjiOutlinedButton(actionLabel, onAction, Modifier.padding(top = 20.dp))
         }

@@ -17,7 +17,7 @@ object SubsClassicUiPack : QingjiUiPack {
     override val meta = UiPackMeta(
         id = SUBS_CLASSIC_UI_PACK_ID,
         displayName = "暗夜珊瑚",
-        subtitle = "保留原三标签布局，暗碳微光与珊瑚红强调",
+        subtitle = "深色 · 珊瑚",
     )
 
     override val shellKey: String = STANDARD_THREE_TAB_SHELL_KEY

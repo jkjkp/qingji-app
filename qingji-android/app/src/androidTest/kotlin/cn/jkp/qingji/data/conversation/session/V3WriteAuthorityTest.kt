@@ -1,5 +1,7 @@
 package cn.jkp.qingji.data.conversation.session
 
+import cn.jkp.qingji.data.conversation.ToolCallInput
+import cn.jkp.qingji.data.ledger.LedgerRepository
 import cn.jkp.qingji.data.task.TaskDetailsInput
 import cn.jkp.qingji.domain.interaction.DecisionStatus
 import kotlinx.coroutines.flow.first
@@ -8,6 +10,46 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class V3WriteAuthorityTest : V3ProposalFixture() {
+    private val ledger = LedgerRepository(db,clock)
+    private suspend fun entryCall(turn: SessionTurn, amount: String, user: List<String>, derived: List<String>): ToolCallInput {
+        val id = source(turn)
+        val origins = JSONObject()
+        user.forEach { origins.put(it,JSONObject().put("source","user").put("messageId",id)) }
+        derived.forEach { origins.put(it,JSONObject().put("source","model")) }
+        return tool("propose_entry",JSONObject()
+            .put("amount",amount).put("type","expense").put("category","餐饮").put("title","午饭")
+            .put("explicit",true).put("fieldOrigins",origins))
+    }
+
+    @Test fun entryDerivedFieldsDoNotBlockAutomaticExecution() = scenario {
+        ledger.addCategory("餐饮")
+        val turn = input("午饭花了30元")
+        val call = entryCall(turn,"30",listOf("amount","title"),listOf("type","category"))
+        val review = requireNotNull(writer.automaticCandidate(turn,listOf(call),batch(call)))
+        assertEquals("add",review.action)
+        val end = requireNotNull(writer.place(turn,listOf(call),batch(call),autoReview=review))
+        assertEquals("running",end.status)
+        assertEquals(listOf("done"),writer.ofTurn(turn.conversationId,turn.id).map { it.status })
+        assertEquals(3000L,ledger.observeEntries(0,Long.MAX_VALUE).first().single().amountFen)
+    }
+
+    @Test fun entryAmountMustComeFromCurrentMessage() = scenario {
+        ledger.addCategory("餐饮")
+        val turn = input("午饭花了30元")
+        val call = entryCall(turn,"30",listOf("title","type","category"),listOf("amount"))
+        assertNull(writer.automaticCandidate(turn,listOf(call),batch(call)))
+        assertTrue(ledger.observeEntries(0,Long.MAX_VALUE).first().isEmpty())
+    }
+
+    @Test fun entryAutomaticExecutionStillObeysAlwaysConfirm() = scenario {
+        ledger.addCategory("餐饮")
+        val turn = input("午饭花了30元")
+        val call = entryCall(turn,"30",listOf("amount","title"),listOf("type","category"))
+        requireConfirmation = true
+        assertNull(writer.automaticCandidate(turn,listOf(call),batch(call)))
+        assertTrue(ledger.observeEntries(0,Long.MAX_VALUE).first().isEmpty())
+    }
+
     @Test fun defaultSettingCannotBeOverruledByModelOrReview() = scenario {
         val turn = input("新增买杯子")
         val call = task(turn,"买杯子")

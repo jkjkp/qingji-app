@@ -1,7 +1,6 @@
 package cn.jkp.qingji.ui.mine
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,6 +26,7 @@ internal fun MineOverview(
     onOpenDay: (LocalDate) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenIdeas: () -> Unit,
+    onOpenLabels: () -> Unit,
     ledgerSlot: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
     appearanceSummary: String = "经典极简 · 跟随系统",
@@ -64,15 +64,11 @@ internal fun MineOverview(
                 verticalArrangement = Arrangement.spacedBy(QingjiSpacing.GapSm),
             ) {
                 QingjiSectionHead("其他")
+                MineEntryRow("标签", "想法标签与记账类别", onClick = onOpenLabels, icon = R.drawable.ic_idea_tag)
                 if (onOpenAppearance != null) {
                     MineEntryRow("主题与风格", appearanceSummary, onClick = onOpenAppearance)
                 }
-                MineEntryRow("设置", "AI、提醒、类别与备份", onClick = onOpenSettings)
-            }
-        }
-        item {
-            Box(Modifier.padding(top = QingjiSpacing.GapSm)) {
-                MutedText("一笔一记，慢慢积累。")
+                MineEntryRow("设置", "AI、提醒与备份", onClick = onOpenSettings)
             }
         }
     }

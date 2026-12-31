@@ -18,7 +18,6 @@ import cn.jkp.qingji.domain.idea.ideaTimeLabel
 import cn.jkp.qingji.domain.search.IdeaTagFilter
 import cn.jkp.qingji.domain.search.SearchFilters
 import cn.jkp.qingji.domain.search.SearchItem
-import cn.jkp.qingji.domain.search.SearchKind
 import cn.jkp.qingji.requireAppContainer
 import cn.jkp.qingji.ui.components.IdeaPreview
 import cn.jkp.qingji.ui.components.PreviewTag
@@ -85,7 +84,7 @@ internal fun IdeaSearch(
             SearchChip(tagLabel, tags.active, ::openSheet,
                 if (tags.active) ({ applyTags(IdeaTagFilter()) }) else null,
                 Modifier.widthIn(max = 190.dp).keyboardTap(), compact = true)
-            SearchTimeChip(filters.time, SearchKind.IDEA, { onFilters(filters.copy(time = it)) },
+            SearchTimeChip(filters.time, { onFilters(filters.copy(time = it)) },
                 Modifier.keyboardTap(), compact = true)
             if (!filters.isEmpty) TextButton(
                 onClick = { onFilters(SearchFilters(ideaTags = IdeaTagFilter())) },
@@ -152,7 +151,5 @@ private fun EmptyIdeas() {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("还没有记录想法", style = MaterialTheme.typography.titleMedium)
-        Text("记录一些想法后再来搜索", style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

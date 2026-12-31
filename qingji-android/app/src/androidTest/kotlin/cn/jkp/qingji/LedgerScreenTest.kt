@@ -11,6 +11,8 @@ import androidx.test.espresso.Espresso.closeSoftKeyboard
 import cn.jkp.qingji.data.database.*
 import cn.jkp.qingji.data.ledger.*
 import cn.jkp.qingji.ui.ledger.LedgerScreen
+import cn.jkp.qingji.ui.labels.LabelScreen
+import cn.jkp.qingji.ui.labels.LabelTab
 import cn.jkp.qingji.ui.theme.QingjiTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -116,23 +118,24 @@ class LedgerScreenTest {
 
     @Test fun categoriesCanBeAddedDeletedAndReactivated() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val db = Room.inMemoryDatabaseBuilder(context, QingjiDatabase::class.java).addCallback(LEDGER_CREATE_CALLBACK).build()
-        val repo = LedgerRepository(db)
+        val db = Room.inMemoryDatabaseBuilder(context, QingjiDatabase::class.java).addCallback(LEDGER_CREATE_CALLBACK).build(); val repo = LedgerRepository(db)
         try {
             runBlocking { repo.observeCategories().first() }
-            compose.setContent { QingjiTheme { LedgerScreen(categoryMode = true, suppliedRepository = repo) } }
-            compose.onNodeWithText("类别名称").performTextInput("旅行")
+            compose.setContent { QingjiTheme { LabelScreen(initialTab = LabelTab.Category, suppliedLedgerRepository = repo) } }
+            compose.onNodeWithContentDescription("新建类别").performClick()
+            compose.onNodeWithTag("labelNameInput").performTextInput("旅行")
             closeSoftKeyboard()
-            compose.onNodeWithText("添加类别").performClick()
+            compose.onNodeWithTag("labelNameConfirm").performClick()
             compose.waitUntil(5000) { runBlocking { repo.observeCategories().first().any { it.name == "旅行" } } }
             val id = runBlocking { repo.observeCategories().first().first { it.name == "旅行" }.id }
-            compose.onNode(hasContentDescription("删除类别：旅行") and hasAnyAncestor(hasTestTag("categoryRow-$id")))
-                .performScrollTo().performClick()
+            compose.onNode(hasContentDescription("更多操作：旅行") and hasAnyAncestor(hasTestTag("categoryRow-$id"))).performScrollTo().performClick()
+            compose.onNodeWithText("删除类别").performClick()
             compose.confirmDeletion()
             compose.waitUntil(5000) { runBlocking { repo.observeCategories().first().first { it.id == id }.isDeleted } }
-            compose.onNodeWithText("类别名称").performScrollTo().performTextInput("旅行")
+            compose.onNodeWithContentDescription("新建类别").performClick()
+            compose.onNodeWithTag("labelNameInput").performTextInput("旅行")
             closeSoftKeyboard()
-            compose.onNodeWithText("添加类别").performClick()
+            compose.onNodeWithTag("labelNameConfirm").performClick()
             compose.waitUntil(5000) { runBlocking { !repo.observeCategories().first().first { it.id == id }.isDeleted } }
         } finally { db.close() }
     }
@@ -143,10 +146,11 @@ class LedgerScreenTest {
         val repo = LedgerRepository(db)
         try {
             val id = runBlocking { repo.addCategory("旅行") }
-            compose.setContent { QingjiTheme { LedgerScreen(categoryMode = true, suppliedRepository = repo) } }
-            val rename = hasContentDescription("修改类别：旅行") and hasAnyAncestor(hasTestTag("categoryRow-$id"))
-            compose.waitUntil(5000) { compose.onAllNodes(rename).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNode(rename).performScrollTo().performClick()
+            compose.setContent { QingjiTheme { LabelScreen(initialTab = LabelTab.Category, suppliedLedgerRepository = repo) } }
+            val rowMenu = hasContentDescription("更多操作：旅行") and hasAnyAncestor(hasTestTag("categoryRow-$id"))
+            compose.waitUntil(5000) { compose.onAllNodes(rowMenu).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(rowMenu).performScrollTo().performClick()
+            compose.onNodeWithText("修改类别").performClick()
             compose.onNode(hasSetTextAction() and hasText("旅行")).performTextReplacement("出行")
             closeSoftKeyboard()
             compose.onNodeWithText("保存名称").performClick()

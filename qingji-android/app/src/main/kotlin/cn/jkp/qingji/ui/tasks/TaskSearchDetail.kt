@@ -86,12 +86,6 @@ private fun MissingRecord(message: String, onClose: () -> Unit, modifier: Modifi
     ) {
         Spacer(Modifier.weight(1f))
         Text(message, style = MaterialTheme.typography.titleMedium)
-        Text(
-            "记录可能已被删除，返回后会重新搜索。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
         TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp)) { Text("返回搜索", fontWeight = SecondaryActionWeight) }
         Spacer(Modifier.weight(1f))
     }

@@ -51,9 +51,9 @@ internal fun BackupSetting() {
     }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { selected = it }
     SettingsGroup("本机备份") {
-        SettingsRow(title = "导出备份", subtitle = "保存为单个 JSON 文件", onClick = { exporting = true })
+        SettingsRow(title = "导出备份", subtitle = "含全部记录与设置", onClick = { exporting = true })
         SettingsDivider()
-        SettingsRow(title = "导入备份", subtitle = "从文件覆盖恢复全部数据",
+        SettingsRow(title = "导入备份", subtitle = "用备份文件替换本机数据",
             onClick = { open.launch(arrayOf("application/json", "text/plain")) })
     }
     if (busy) AlertDialog(onDismissRequest = {}, title = { Text("正在处理备份", fontWeight = DialogTitleWeight) },

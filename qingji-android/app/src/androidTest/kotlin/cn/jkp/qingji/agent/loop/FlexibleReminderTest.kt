@@ -1,5 +1,6 @@
 package cn.jkp.qingji.agent.loop
 
+import cn.jkp.qingji.data.task.TaskDetailsInput
 import cn.jkp.qingji.domain.interaction.proposalSummary
 import cn.jkp.qingji.domain.interaction.taskReminders
 import cn.jkp.qingji.domain.task.ReminderPlan
@@ -49,14 +50,28 @@ class FlexibleReminderTest : V2ActionFixture() {
         assertNull(reset.reminderPlan)
     }
 
-    @Test fun reminderOnlyNeedsNoTaskDatesAndDoesNotCreateAnotherTask() = scenario {
+    @Test fun newTaskWithOnlyReminderTimeBecomesDeadlineAndDueReminder() = scenario {
         val plan = ReminderPlan(listOf(fixed))
-        val row = commit("给取拍子指定一个独立提醒",task("取拍子","reminderPlan" to JSONObject(plan.encode())))
+        val row = commit("提醒我明天下午六点取拍子",task("取拍子","reminderPlan" to JSONObject(plan.encode())))
         val item = taskList().single()
-        assertTrue(item.startDate==null && item.dueDate==null && item.repeatRule==null)
+        assertNull(item.startDate)
+        assertEquals(day,item.dueDate)
+        assertEquals("18:00",item.dueTime)
+        assertNull(item.repeatRule)
+        assertEquals(listOf(ReminderSpec("due", strength="important")),ReminderPlan.decode(item.reminderPlan!!).items)
+        assertTrue(item.dueReminder && !item.startReminder)
         assertEquals(millis(fixed.at),item.alerts(LocalTime.NOON,zone).single().time)
         assertTrue(row.hasReminder())
-        assertFalse("未开启提醒" in describeRecord("task",JSONObject(row.payload).getJSONObject("saved")))
+    }
+
+    @Test fun unscheduledExistingTaskKeepsIndependentReminderWithoutDates() = scenario {
+        val id = requireNotNull(tasks.saveRecord(null,TaskDetailsInput("取拍子","","","","","")))
+        val plan = ReminderPlan(listOf(fixed))
+        commit("给取拍子指定一个独立提醒",edit(id,"reminderPlan" to JSONObject(plan.encode())))
+        val item = requireNotNull(tasks.findActive(id))
+        assertTrue(item.startDate==null && item.dueDate==null && item.repeatRule==null)
+        assertEquals(plan,ReminderPlan.decode(item.reminderPlan!!))
+        assertEquals(millis(fixed.at),item.alerts(LocalTime.NOON,zone).single().time)
     }
 
     @Test fun modelScheduleAndNoteCannotOverrideTheSpokenReminder() = scenario {

@@ -34,13 +34,6 @@ internal fun DayActivityEmpty(scope: String, showToday: Boolean, onToday: () -> 
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
         )
-        Text(
-            "新增、修改和删除都会显示在这里",
-            Modifier.padding(top = QingjiSpacing.GapXs),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
         if (showToday) QingjiOutlinedButton("回到今天", onToday, Modifier.padding(top = QingjiSpacing.GapLg))
     }
 }

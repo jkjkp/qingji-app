@@ -44,13 +44,12 @@ import cn.jkp.qingji.requireAppContainer
 fun LedgerScreen(
     modifier: Modifier = Modifier,
     manual: Boolean = true,
-    categoryMode: Boolean = false,
     suppliedRepository: LedgerRepository? = null,
     onClose: () -> Unit = {},
     openEntryId: Long? = null,
 ) {
     val repo = suppliedRepository ?: requireAppContainer().ledger
-    val deletion = rememberDeletion(if (categoryMode) repo.labelDeletions else repo.deletions)
+    val deletion = rememberDeletion(repo.deletions)
     val scope = rememberCoroutineScope()
     val state = remember(repo, scope) { LedgerState(repo, scope) }
     var readError by remember { mutableStateOf<String?>(null) }
@@ -66,7 +65,7 @@ fun LedgerScreen(
         if (monthText == lastCurrent) monthText = current.toString()
         lastCurrent = current.toString()
     }
-    val selection = remember(monthText, categoryMode) { Selection() }
+    val selection = remember(monthText) { Selection() }
     val month = YearMonth.parse(monthText)
     val (start, end) = monthBounds(month, zone)
     // 月份切换时重建收集状态，避免旧月日期和新月页头同屏。分组和原始行一起发布。
@@ -160,16 +159,7 @@ fun LedgerScreen(
     val showingList = !editor && !statsOpen && openEntryId == null
     Column(modifier.fillMaxWidth()) {
         if (selection.active) {
-            selection.Header(remember(entries, categories, categoryMode) {
-                if (categoryMode) categories.filterNot { it.isDeleted }.mapTo(linkedSetOf()) { it.id }
-                else entries.orEmpty().mapTo(linkedSetOf()) { it.id }
-            })
-        } else if (categoryMode) {
-            QingjiTopBar(
-                "记账类别管理",
-                navigation = { QingjiBackButton(onClose) },
-                actions = { if (manual) selection.Entry(enabled = !state.busy && categories.any { !it.isDeleted }) },
-            )
+            selection.Header(remember(entries) { entries.orEmpty().mapTo(linkedSetOf()) { it.id } })
         } else QingjiTopBar(
             title = when {
                 statsOpen -> "统计"
@@ -208,15 +198,6 @@ fun LedgerScreen(
         )
         (readError ?: inputError ?: state.error)?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = QingjiSpacing.PageHorizontal, vertical = QingjiSpacing.GapSm)) }
         when {
-            categoryMode -> LedgerCategoryPane(
-                categories = categories,
-                busy = state.busy,
-                onAddCategory = { name, onAdded -> state.perform { repo.addCategory(name); onAdded() } },
-                onRenameCategory = { id, name -> state.perform { repo.renameCategory(id, name) } },
-                selection = selection,
-                onDeleteCategory = { id -> deletion.request(id) {} },
-                modifier = Modifier.weight(1f),
-            )
             missing -> LedgerMissingView(onClose, Modifier.weight(1f))
             editor -> {
                 Box(Modifier.weight(1f)) {

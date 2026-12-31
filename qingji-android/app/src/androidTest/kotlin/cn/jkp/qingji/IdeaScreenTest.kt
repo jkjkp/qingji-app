@@ -16,7 +16,7 @@ import cn.jkp.qingji.data.idea.IdeaInput
 import cn.jkp.qingji.data.idea.IdeaRepository
 import cn.jkp.qingji.domain.time.SystemTimeProvider
 import cn.jkp.qingji.ui.ideas.IdeaScreen
-import cn.jkp.qingji.ui.ideas.IdeaTagScreen
+import cn.jkp.qingji.ui.labels.LabelScreen
 import cn.jkp.qingji.ui.theme.QingjiTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -221,18 +221,26 @@ class IdeaScreenTest {
         val db = Room.inMemoryDatabaseBuilder(context, QingjiDatabase::class.java).build()
         val repo = IdeaRepository(db)
         try {
-            compose.setContent { QingjiTheme { IdeaTagScreen(suppliedRepository = repo) } }
-            compose.onNodeWithText("标签名称").performTextInput("生活")
+            compose.setContent { QingjiTheme { LabelScreen(suppliedIdeaRepository = repo) } }
+            compose.onNodeWithContentDescription("新建标签").performClick()
+            compose.onNodeWithTag("labelNameInput").performTextInput("生活")
             closeSoftKeyboard()
-            compose.onNodeWithText("添加标签").performClick()
+            compose.onNodeWithTag("labelNameConfirm").performClick()
             compose.waitUntil(5000) { compose.onAllNodesWithText("生活").fetchSemanticsNodes().isNotEmpty() }
             val id = runBlocking { repo.observeTags().first().single().id }
-            compose.onNode(hasContentDescription("删除标签：生活") and hasAnyAncestor(hasTestTag("tagRow-$id"))).performClick()
+            compose.waitUntil(5000) { compose.onAllNodesWithTag("tagRow-$id", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            compose.onAllNodes(
+                hasClickAction() and hasAnyAncestor(hasTestTag("tagRow-$id")), useUnmergedTree = true,
+            ).assertCountEquals(1)
+            val rowMenu = hasContentDescription("更多操作：生活") and hasAnyAncestor(hasTestTag("tagRow-$id"))
+            compose.onNode(rowMenu).performClick()
+            compose.onNodeWithText("删除标签").performClick()
             compose.confirmDeletion()
             compose.waitUntil(5000) { runBlocking { repo.observeTags().first().single().isDeleted } }
-            compose.onNodeWithText("标签名称").performTextInput("生活")
+            compose.onNodeWithContentDescription("新建标签").performClick()
+            compose.onNodeWithTag("labelNameInput").performTextInput("生活")
             closeSoftKeyboard()
-            compose.onNodeWithText("添加标签").performClick()
+            compose.onNodeWithTag("labelNameConfirm").performClick()
             compose.waitUntil(5000) { runBlocking { !repo.observeTags().first().single { it.id == id }.isDeleted } }
             assertTrue(runBlocking { repo.observeTags().first().single { it.id == id }.name == "生活" })
         } finally { db.close() }
@@ -244,10 +252,11 @@ class IdeaScreenTest {
         val repo = IdeaRepository(db)
         try {
             val id = runBlocking { repo.addTag("生活") }
-            compose.setContent { QingjiTheme { IdeaTagScreen(suppliedRepository = repo) } }
-            val rename = hasContentDescription("修改标签：生活") and hasAnyAncestor(hasTestTag("tagRow-$id"))
-            compose.waitUntil(5000) { compose.onAllNodes(rename).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNode(rename).performScrollTo().performClick()
+            compose.setContent { QingjiTheme { LabelScreen(suppliedIdeaRepository = repo) } }
+            val rowMenu = hasContentDescription("更多操作：生活") and hasAnyAncestor(hasTestTag("tagRow-$id"))
+            compose.waitUntil(5000) { compose.onAllNodes(rowMenu).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(rowMenu).performScrollTo().performClick()
+            compose.onNodeWithText("修改标签").performClick()
             compose.onNode(hasSetTextAction() and hasText("生活")).performTextReplacement("日常")
             closeSoftKeyboard()
             compose.onNodeWithText("保存名称").performClick()

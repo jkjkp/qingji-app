@@ -171,7 +171,7 @@ internal fun LlmProviderDetailScreen(
                             modifier = Modifier.testTag("llmKeyAction"),
                         ) { Text(if (detail?.hasKey == true) "更换密钥" else "设置密钥") }
                     }
-                    LlmHint("在厂商开放平台创建密钥。密钥由系统密钥库加密，只存本机，不进入导出。")
+                    LlmHint("密钥只存本机，不进入导出。")
                 }
             }
         }
@@ -181,7 +181,7 @@ internal fun LlmProviderDetailScreen(
             QingjiSurface(Modifier.fillMaxWidth()) {
                 Column {
                     if (models.isEmpty()) {
-                        Column(Modifier.padding(14.dp)) { LlmHint("还没有模型，先在下面添加一个模型 ID。") }
+                        Column(Modifier.padding(14.dp)) { LlmHint("还没有模型") }
                     }
                     models.forEachIndexed { index, model ->
                         ModelRow(model, selected = model.id == currentId) {
@@ -233,7 +233,7 @@ internal fun LlmProviderDetailScreen(
                         enabled = !testing && provider != null,
                     )
                     notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                    LlmHint("测试会发两次最小请求：一次普通对话验证地址与密钥，一次带假工具验证该模型是否支持工具调用。连接成功不代表图片输入、长上下文等能力都可用。")
+                    LlmTestHelp()
                 }
             }
         }

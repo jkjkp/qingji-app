@@ -25,6 +25,8 @@ sealed interface MineRoute {
     data object Settings : MineRoute
     data class Appearance(val fromSettings: Boolean = false) : MineRoute
     data object Ledger : MineRoute
+    data object Labels : MineRoute
+    /** 旧入口，保留路由与状态恢复，展示同一个「标签管理」页。 */
     data object LedgerCategories : MineRoute
     data object Ideas : MineRoute
     data object IdeaTags : MineRoute
@@ -33,14 +35,12 @@ sealed interface MineRoute {
     data class DayActivity(val day: String) : MineRoute
 }
 
-/** 嵌套页面逐级回退：厂商详情 → 模型服务 → 设置 → 我的；记账类别管理与想法标签管理属于设置子页；某天操作直接回我的。 */
+/** 嵌套页面逐级回退：厂商详情 → 模型服务 → 设置 → 我的；标签管理（含旧标签/类别入口）从我的直接进入，回我的；某天操作直接回我的。 */
 fun parentMineRoute(route: MineRoute): MineRoute = when (route) {
     is MineRoute.LlmProviderDetail -> MineRoute.LlmProviders
     MineRoute.ReminderGuide -> MineRoute.ReminderHealth
     MineRoute.ReminderHealth -> MineRoute.Settings
     MineRoute.LlmProviders -> MineRoute.Settings
-    MineRoute.LedgerCategories -> MineRoute.Settings
-    MineRoute.IdeaTags -> MineRoute.Settings
     is MineRoute.Appearance -> if (route.fromSettings) MineRoute.Settings else MineRoute.Root
     else -> MineRoute.Root
 }

@@ -86,7 +86,7 @@ internal fun LlmProviderListScreen(onOpenProvider: (Long, String) -> Unit, modif
         items(providers, key = { it.provider.id }) { status ->
             ProviderRow(status) { onOpenProvider(status.provider.id, status.provider.displayName) }
         }
-        item { LlmHint("按厂商管理地址与密钥，模型只填模型 ID。密钥只存本机，不进入导出。") }
+        item { LlmHint("密钥只存本机，不进入导出。") }
     }
 }
 

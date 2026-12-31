@@ -17,7 +17,7 @@ object DawnClassicUiPack : QingjiUiPack {
     override val meta = UiPackMeta(
         id = DAWN_CLASSIC_UI_PACK_ID,
         displayName = "Dawn 极简",
-        subtitle = "保留原三标签布局，套用磨砂渐变与弹簧微交互",
+        subtitle = "柔光渐变",
     )
 
     override val shellKey: String = STANDARD_THREE_TAB_SHELL_KEY

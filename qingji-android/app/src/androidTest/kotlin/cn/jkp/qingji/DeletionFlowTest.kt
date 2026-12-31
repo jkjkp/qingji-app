@@ -18,7 +18,8 @@ import cn.jkp.qingji.domain.time.SystemTimeProvider
 import cn.jkp.qingji.ui.components.deletion.DeleteNotices
 import cn.jkp.qingji.ui.components.deletion.LocalFeedbackHosted
 import cn.jkp.qingji.ui.ideas.IdeaScreen
-import cn.jkp.qingji.ui.ideas.IdeaTagScreen
+import cn.jkp.qingji.ui.labels.LabelScreen
+import cn.jkp.qingji.ui.labels.LabelTab
 import cn.jkp.qingji.ui.ledger.LedgerScreen
 import cn.jkp.qingji.ui.search.SearchScreen
 import cn.jkp.qingji.ui.theme.QingjiTheme
@@ -153,7 +154,7 @@ class DeletionFlowTest {
 
     @Test fun labelsSupportBatchRestore() {
         runBlocking { app.ideas.addTag("甲组"); app.ideas.addTag("乙组") }
-        render { IdeaTagScreen() }
+        render { LabelScreen() }
         selectTwo("甲组")
         confirmAndUndo { runBlocking { app.ideas.observeTags().first().all { it.isDeleted } } }
         waitText("乙组")
@@ -161,7 +162,7 @@ class DeletionFlowTest {
 
     @Test fun categoriesSupportBatchRestore() {
         runBlocking { app.ledger.addCategory("甲类"); app.ledger.addCategory("乙类") }
-        render { LedgerScreen(categoryMode = true) }
+        render { LabelScreen(initialTab = LabelTab.Category) }
         selectTwo("甲类")
         confirmAndUndo { runBlocking { app.ledger.observeCategories().first().all { it.isDeleted } } }
         waitText("乙类")

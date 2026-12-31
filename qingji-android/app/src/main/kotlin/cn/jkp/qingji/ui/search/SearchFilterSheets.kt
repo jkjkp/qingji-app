@@ -109,7 +109,7 @@ internal fun AmountFilterSheet(
         ) {
             Text("金额范围", style = MaterialTheme.typography.titleMedium)
             Text(
-                "留空表示不限一端；按绝对值比较，收入和支出都算。",
+                "按绝对值比较，收入与支出都算。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -118,6 +118,7 @@ internal fun AmountFilterSheet(
                     value = minText,
                     onValueChange = { minText = it },
                     label = { Text("最小（元）") },
+                    placeholder = { Text("不限") },
                     modifier = Modifier.weight(1f).dismissKeyboardOutside(),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -126,6 +127,7 @@ internal fun AmountFilterSheet(
                     value = maxText,
                     onValueChange = { maxText = it },
                     label = { Text("最大（元）") },
+                    placeholder = { Text("不限") },
                     modifier = Modifier.weight(1f).dismissKeyboardOutside(),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

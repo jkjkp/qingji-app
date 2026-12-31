@@ -240,7 +240,7 @@ internal fun TasksScreen(
                                 item(key = "doing-empty") {
                                     EmptyBlock(
                                         title = "全部处理完了",
-                                        subtitle = "逾期在「已逾期」，做完的在「已完成」",
+                                        subtitle = "",
                                         showCheckIcon = true,
                                         actionLabel = if (overdue.isNotEmpty()) "查看 ${overdue.size} 项已逾期" else null,
                                         onAction = if (overdue.isNotEmpty()) ({ selectTab("over") }) else null,
@@ -255,7 +255,7 @@ internal fun TasksScreen(
                                 }
                             }
                             if (overdue.isEmpty() && !loading) {
-                                item(key = "over-empty") { EmptyBlock("没有逾期的事了", "剩下的都在「进行中」里", showCheckIcon = true) }
+                                item(key = "over-empty") { EmptyBlock("没有逾期的事了", "", showCheckIcon = true) }
                             } else {
                                 items(overdue, key = { it.id }) { task ->
                                     ListRow(task, allowPostpone = true)
@@ -264,7 +264,7 @@ internal fun TasksScreen(
                         }
                         if (tab == "done") {
                             if (doneRows.isEmpty() && !loading) {
-                                item(key = "done-empty") { EmptyBlock("还没有完成的事", "勾选待办后会出现在这里") }
+                                item(key = "done-empty") { EmptyBlock("还没有完成的事", "") }
                             } else {
                                 items(doneRows, key = { it.id }) { task ->
                                     ListRow(task, completed = true)

@@ -23,7 +23,6 @@ import cn.jkp.qingji.domain.search.TimePreset
 import cn.jkp.qingji.domain.search.TodoStatus
 import cn.jkp.qingji.ui.components.keyboardTap
 import cn.jkp.qingji.ui.theme.QingjiSpacing
-import cn.jkp.qingji.ui.theme.smallMetadata
 
 @Composable
 internal fun SearchFilterRow(
@@ -40,7 +39,7 @@ internal fun SearchFilterRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        SearchTimeChip(filters.time, kind, { apply(filters.copy(time = it)) }, Modifier.keyboardTap(), compact = true)
+        SearchTimeChip(filters.time, { apply(filters.copy(time = it)) }, Modifier.keyboardTap(), compact = true)
         SearchChip(
             if (ledger) filters.flow?.label ?: "收支" else "更多筛选", filters.flow != null,
             { focus.clearFocus(); options = true },
@@ -96,7 +95,6 @@ private fun FilterHeading(label: String) {
 @Composable
 internal fun SearchTimeChip(
     time: TimeFilter?,
-    timeKind: SearchKind?,
     onTime: (TimeFilter?) -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
@@ -114,15 +112,6 @@ internal fun SearchTimeChip(
             onClear = time?.let { { onTime(null) } },
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            if (timeKind == null) {
-                // “全部”下说明三类各用哪个日期，避免用户误以为都按创建时间。
-                Text(
-                    "待办看截止、账目看发生、想法看记录",
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.smallMetadata,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
             TimePreset.entries.filterNot { it == TimePreset.TOMORROW || it == TimePreset.NEXT_WEEK }.forEach { preset ->
                 DropdownMenuItem(text = { Text(preset.label) }, onClick = {
                     open = false

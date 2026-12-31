@@ -82,7 +82,7 @@ internal fun LedgerEditor(
             }
         }
         if (categories.none { !it.isDeleted }) {
-            Text("没有可用类别，可返回设置添加类别。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("还没有记账类别，先到「我的 → 标签」新建。", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         OutlinedTextField(
             value = title, onValueChange = onTitle,

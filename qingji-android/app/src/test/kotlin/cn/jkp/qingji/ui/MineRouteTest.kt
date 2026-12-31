@@ -12,14 +12,13 @@ class MineRouteTest {
         assertEquals(MineRoute.Settings, parentMineRoute(MineRoute.ReminderHealth))
         assertEquals(MineRoute.LlmProviders, parentMineRoute(MineRoute.LlmProviderDetail(1, "DeepSeek")))
         assertEquals(MineRoute.Settings, parentMineRoute(MineRoute.LlmProviders))
-        assertEquals(MineRoute.Settings, parentMineRoute(MineRoute.LedgerCategories))
-        assertEquals(MineRoute.Settings, parentMineRoute(MineRoute.IdeaTags))
         assertEquals(MineRoute.Settings, parentMineRoute(MineRoute.Appearance(fromSettings = true)))
     }
 
     @Test
     fun topLevelSubPagesReturnToOverview() {
-        listOf(MineRoute.Settings, MineRoute.Ledger, MineRoute.Ideas, MineRoute.Appearance(fromSettings = false))
+        listOf(MineRoute.Settings, MineRoute.Ledger, MineRoute.Ideas, MineRoute.Labels, MineRoute.LedgerCategories,
+            MineRoute.IdeaTags, MineRoute.Appearance(fromSettings = false))
             .forEach { assertEquals(MineRoute.Root, parentMineRoute(it)) }
         assertEquals(MineRoute.Root, parentMineRoute(MineRoute.Root))
         assertEquals(MineRoute.Root, parentMineRoute(MineRoute.DayActivity("2026-12-16")))

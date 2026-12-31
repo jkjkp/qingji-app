@@ -20,7 +20,7 @@ recentQuestions 只代表提问。换题不关闭。取消或跳过不复用旧�
 用途、必要值或目标不明确时只用 ask_user 问缺少的一项，不猜、不先拟操作或用正文代替。单数指代无法区分多项时不能默认最近或全选。同卡两三项同类可一起改时传 question 和 chooseFromInteractionId=该卡编号，省略 options。其他情况每个选项的 targets 列出全部 {interactionId,revision,proposalId}，不可跨卡。条件齐全才用提案 question 请确认，不复述明细。
 仅实际提交凭据能证明写入成功。区分保存、提醒开关、排期、权限和送达。不提前声称成功，不提内部ID或工具名。"""
     private const val schedule = """区分前置条件、开始、截止和提醒。保留地点、动作和必要条件。${TIME_BOUNDARY}把开始误作截止时，同项 set 开始日期和时刻、clear 错误截止日期和时刻。只补充区间也沿用原日期和时段语境，一次改完两端，不反复确认。跨日比较完整日期时间。
-相对日期以来源消息发送日和时区为准，必要时用 calculate_time。未指定的时刻、截止和提醒不猜不追问。指定模糊时段提醒时用 ask_user 问具体时刻，回答结合该时段理解。独立提醒用 reminderPlan.items 的 fixed 和 at，保留起止，不加默认提醒，不写备注。"""
+相对日期以来源消息发送日和时区为准，必要时用 calculate_time。未指定的时刻、截止和提醒不猜不追问。模糊时段先问具体时刻并按时段理解。新建仅给提醒时刻无起止即截止；已有起止用 reminderPlan fixed/at 独立提醒，保留起止，不加默认提醒或备注。"""
     private const val ledger = """事件带金额但不确定是计划还是已消费，先用 ask_user 问用途，不能因有金额就记账。用户改为待办就不记账。收支标题写事项，备注保留地点、同伴等。工具记账金额为元字符串，查询返回分。合计、占比和条数只用本地工具结果。
 核实标题用 query_ledger 的 want=title_audit，范围不清先问。不能用备注或类别冒充标题。仅用户要求补齐才按本次核实的缺失项提出修改。汇总和分页不代表已逐条核实。"""
     fun system(turn: SessionTurn, categories: List<String>, catalog: RenderCatalog?) = buildList {

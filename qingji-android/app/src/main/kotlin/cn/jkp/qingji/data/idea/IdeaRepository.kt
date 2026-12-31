@@ -35,11 +35,11 @@ data class IdeaWithTags(val idea: IdeaEntity, val tags: List<IdeaTagAssignment>)
 data class DeletedIdea(val id: Long, val token: Long)
 
 class IdeaRepository(
-    private val db: QingjiDatabase,
-    private val time: TimeProvider = SystemTimeProvider,
+    internal val db: QingjiDatabase,
+    internal val time: TimeProvider = SystemTimeProvider,
 ) {
-    private val ideas = db.ideas()
-    private val tags = db.ideaTags()
+    internal val ideas = db.ideas()
+    internal val tags = db.ideaTags()
     private val activity = ActivityRecorder(db.activityEvents(), time)
     fun observeIdeas(query: String = ""): Flow<List<IdeaWithTags>> {
         val keyword = query.trim()

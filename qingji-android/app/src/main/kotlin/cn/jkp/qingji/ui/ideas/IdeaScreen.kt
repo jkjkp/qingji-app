@@ -24,9 +24,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cn.jkp.qingji.data.idea.IdeaRepository
+import cn.jkp.qingji.data.idea.addTagsToIdeas
 import cn.jkp.qingji.data.idea.IdeaWithTags
 import cn.jkp.qingji.domain.time.SystemTimeProvider
 import cn.jkp.qingji.ui.components.QingjiSurface
@@ -64,6 +64,7 @@ fun IdeaScreen(
     val now = SystemTimeProvider.nowMillis()
 
     var editor by rememberSaveable { mutableStateOf(false) }
+    var batchTagsOpen by rememberSaveable { mutableStateOf(false) }
     val deletion = rememberDeletion(repo.deletions, showSamples = !editor)
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var originalContent by rememberSaveable { mutableStateOf("") }
@@ -132,12 +133,6 @@ fun IdeaScreen(
             ) {
                 Spacer(Modifier.weight(1f))
                 Text("想法不存在或已删除", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "记录可能已被删除，返回后会重新搜索。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
                 TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp)) { Text("返回搜索", fontWeight = SecondaryActionWeight) }
                 Spacer(Modifier.weight(1f))
             }
@@ -186,7 +181,28 @@ fun IdeaScreen(
                 ) { QingjiIcon(ActionIcon.Add) }
             }
         }
-        selection.DeleteBar(deletion)
+        selection.DeleteBar(deletion) {
+            TextButton(
+                onClick = { batchTagsOpen = true },
+                enabled = !state.busy,
+                modifier = Modifier.heightIn(min = 56.dp),
+            ) { Text("加标签") }
+        }
+    }
+    if (batchTagsOpen) {
+        IdeaBatchTagSheet(
+            tags = tags,
+            busy = state.busy,
+            onDismiss = { batchTagsOpen = false },
+            onConfirm = { tagIds ->
+                batchTagsOpen = false
+                val ideaIds = selection.ids
+                state.perform {
+                    repo.addTagsToIdeas(tagIds, ideaIds)
+                    selection.close()
+                }
+            },
+        )
     }
 }
 
@@ -198,13 +214,6 @@ private fun IdeaEmpty() {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text("还没有想法", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "点右下角的加号记下第一条",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
         }
     }
 }

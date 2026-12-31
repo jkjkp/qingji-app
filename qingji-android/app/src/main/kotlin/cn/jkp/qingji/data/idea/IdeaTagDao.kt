@@ -47,4 +47,8 @@ interface IdeaTagDao {
 
     @Insert fun insertLink(link: IdeaTagLinkEntity): Long
     @Update fun updateLink(link: IdeaTagLinkEntity): Int
+
+    @Query("SELECT * FROM idea_tag_link WHERE tag_id = :tagId") fun linksOfTag(tagId: Long): List<IdeaTagLinkEntity>
+    @Query("DELETE FROM idea_tag_link WHERE tag_id = :tagId") fun deleteLinksOfTag(tagId: Long): Int
+    @Query("DELETE FROM idea_tag WHERE id = :id") fun deleteTagRow(id: Long): Int
 }

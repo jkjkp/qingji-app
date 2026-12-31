@@ -36,7 +36,7 @@ internal fun ExecutionSetting() {
     SettingsDivider()
     SettingsRow(
         title = "新增记录总是确认",
-        subtitle = "关闭后可自动保存明确的单条新增。修改、删除和批量操作仍需确认。",
+        subtitle = "修改、删除与批量操作仍需确认",
         trailing = {
             Switch(
                 checked = confirm,

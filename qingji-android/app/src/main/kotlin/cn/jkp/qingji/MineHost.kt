@@ -16,7 +16,8 @@ import cn.jkp.qingji.domain.search.SearchKind
 import cn.jkp.qingji.ui.components.QingjiBackButton
 import cn.jkp.qingji.ui.components.QingjiTopBar
 import cn.jkp.qingji.ui.ideas.IdeaScreen
-import cn.jkp.qingji.ui.ideas.IdeaTagScreen
+import cn.jkp.qingji.ui.labels.LabelScreen
+import cn.jkp.qingji.ui.labels.LabelTab
 import cn.jkp.qingji.ui.ledger.LedgerEntryCard
 import cn.jkp.qingji.ui.ledger.LedgerScreen
 import cn.jkp.qingji.ui.mine.DayActivityScreen
@@ -39,6 +40,7 @@ private const val GUIDE = "reminder-guide"
 private const val SETTINGS = "settings"
 private const val APPEARANCE = "appearance"
 private const val LEDGER = "ledger"
+private const val LABELS = "labels"
 private const val LEDGER_CATEGORIES = "ledger-categories"
 private const val IDEAS = "ideas"
 private const val IDEA_TAGS = "idea-tags"
@@ -55,6 +57,7 @@ private val MineRouteSaver = Saver<MineRoute, Any>(
             MineRoute.Settings -> SETTINGS
             is MineRoute.Appearance -> arrayListOf<Any>(APPEARANCE, route.fromSettings)
             MineRoute.Ledger -> LEDGER
+            MineRoute.Labels -> LABELS
             MineRoute.LedgerCategories -> LEDGER_CATEGORIES
             MineRoute.Ideas -> IDEAS
             MineRoute.IdeaTags -> IDEA_TAGS
@@ -69,6 +72,7 @@ private val MineRouteSaver = Saver<MineRoute, Any>(
             GUIDE -> MineRoute.ReminderGuide
             SETTINGS -> MineRoute.Settings
             LEDGER -> MineRoute.Ledger
+            LABELS -> MineRoute.Labels
             LEDGER_CATEGORIES -> MineRoute.LedgerCategories
             IDEAS -> MineRoute.Ideas
             IDEA_TAGS -> MineRoute.IdeaTags
@@ -132,6 +136,7 @@ fun MineHost(
                     onOpenSearch = { onOpenSearch(null) },
                     onOpenSettings = { onOpenSettings?.invoke() ?: run { route = MineRoute.Settings } },
                     onOpenIdeas = { route = MineRoute.Ideas },
+                    onOpenLabels = { route = MineRoute.Labels },
                     onOpenDay = { route = MineRoute.DayActivity(it.toString()) },
                     appearanceSummary = "$styleName · $theme",
                     onOpenAppearance = { onOpenAppearance?.invoke() ?: run { route = MineRoute.Appearance(fromSettings = false) } },
@@ -152,8 +157,9 @@ fun MineHost(
                 onOpenSearch = { onOpenSearch(SearchKind.IDEA) },
             )
 
-            MineRoute.IdeaTags -> IdeaTagScreen(
+            MineRoute.Labels, MineRoute.IdeaTags, MineRoute.LedgerCategories -> LabelScreen(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
+                initialTab = if (current == MineRoute.LedgerCategories) LabelTab.Category else LabelTab.Idea,
                 onClose = { navigateBack(current) },
             )
 
@@ -166,7 +172,7 @@ fun MineHost(
             )
 
             MineRoute.ReminderHealth, MineRoute.ReminderGuide,
-            MineRoute.Settings, is MineRoute.Appearance, MineRoute.LlmProviders, MineRoute.LedgerCategories,
+            MineRoute.Settings, is MineRoute.Appearance, MineRoute.LlmProviders,
             is MineRoute.LlmProviderDetail -> {
                 val title = when (current) {
                     MineRoute.ReminderHealth -> "提醒保障"
@@ -174,10 +180,9 @@ fun MineHost(
                     MineRoute.Settings -> "设置"
                     is MineRoute.Appearance -> "主题与风格"
                     MineRoute.LlmProviders -> "AI 模型"
-                    MineRoute.LedgerCategories -> "记账类别管理"
                     is MineRoute.LlmProviderDetail -> current.name.ifBlank { "厂商详情" }
                 }
-                if (current != MineRoute.LedgerCategories) QingjiTopBar(
+                QingjiTopBar(
                     title = title,
                     navigation = { QingjiBackButton { navigateBack(current) } },
                 )
@@ -189,8 +194,6 @@ fun MineHost(
                         theme = theme,
                         onThemeChange = onThemeChange,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
-                        onCategories = { route = MineRoute.LedgerCategories },
-                        onTags = { route = MineRoute.IdeaTags },
                         onLlmConfig = { route = MineRoute.LlmProviders },
                         uiStyle = uiStyle,
                         availableStyles = availableStyles,
@@ -212,11 +215,6 @@ fun MineHost(
                     is MineRoute.LlmProviderDetail -> LlmProviderDetailScreen(
                         providerId = current.id,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
-                    )
-                    MineRoute.LedgerCategories -> LedgerScreen(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        categoryMode = true,
-                        onClose = { navigateBack(current) },
                     )
                 }
             }

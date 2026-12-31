@@ -3,6 +3,7 @@ package cn.jkp.qingji.ui.tasks
 import cn.jkp.qingji.ui.components.keyboardTap
 import cn.jkp.qingji.ui.components.ActionIcon
 import cn.jkp.qingji.ui.components.OptionItem
+import cn.jkp.qingji.ui.components.InlineNotice
 import cn.jkp.qingji.ui.components.OptionSheet
 import cn.jkp.qingji.ui.components.QingjiChevron
 import androidx.compose.foundation.background
@@ -125,7 +126,7 @@ private fun EditTypeDialog(type: TaskType, repository: TaskRepository, dismiss: 
                     if (rgb != null) TypeDot(rgb)
                     QingjiTextField(hex, { hex = it.removePrefix("#") }, "颜色（六位 RGB）", isError = rgb == null)
                 }
-                if (type.id != 0L) Text("使用此类型的待办会同步更新", style = MaterialTheme.typography.bodySmall)
+                if (type.id != 0L) InlineNotice("使用此类型的待办会同步更新")
                 if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
             }
         }, confirmButton = {

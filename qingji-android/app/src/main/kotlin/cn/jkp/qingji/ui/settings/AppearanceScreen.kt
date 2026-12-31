@@ -62,7 +62,7 @@ internal fun AppearanceScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(QingjiSpacing.GapLg),
     ) {
-        item { AppearanceLivePreviewCard(activeStyle = availableStyles.firstOrNull { it.id == uiStyle }, theme = theme) }
+        item { AppearanceLivePreviewCard(activeStyle = availableStyles.firstOrNull { it.id == uiStyle }) }
 
         if (availableStyles.isNotEmpty()) {
             item {
@@ -88,7 +88,6 @@ internal fun AppearanceScreen(
                     modifier = Modifier.padding(QingjiSpacing.CardPadding),
                     verticalArrangement = Arrangement.spacedBy(QingjiSpacing.GapSm),
                 ) {
-                    Text("明暗切换与界面风格独立生效", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(QingjiSpacing.GapSm),
                         verticalArrangement = Arrangement.spacedBy(QingjiSpacing.GapSm),
@@ -104,7 +103,7 @@ internal fun AppearanceScreen(
 }
 
 @Composable
-private fun AppearanceLivePreviewCard(activeStyle: UiPackMeta?, theme: String) {
+private fun AppearanceLivePreviewCard(activeStyle: UiPackMeta?) {
     val surface = QingjiDesign.surface
     val shapes = QingjiDesign.shapes
     val semantic = QingjiDesign.colors
@@ -130,11 +129,6 @@ private fun AppearanceLivePreviewCard(activeStyle: UiPackMeta?, theme: String) {
                         text = activeStyle?.displayName ?: "当前风格",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = "明暗：$theme · ${if (QingjiDesign.isDark) "深色" else "浅色"}渲染中",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

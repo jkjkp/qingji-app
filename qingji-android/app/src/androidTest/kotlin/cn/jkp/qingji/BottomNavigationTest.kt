@@ -142,36 +142,26 @@ class BottomNavigationTest {
         compose.onNodeWithTag("mineOverview").assertExists()
     }
 
-    @Test fun settingsCategoryAndTagPagesHideBottomBar() {
+    @Test fun labelPageFromMineHidesBottomBar() {
         compose.onNodeWithText("我的").performClick()
-        compose.onNodeWithTag("mineOverview").performScrollToNode(hasText("设置"))
-        compose.onNodeWithText("设置").performClick()
-        compose.onNodeWithTag("settingsList").performScrollToNode(hasText("记账类别管理"))
-        compose.onNodeWithText("记账类别管理").performClick()
+        compose.onNodeWithTag("mineOverview").performScrollToNode(hasText("标签"))
+        compose.onNodeWithText("标签").performClick()
+        compose.onNodeWithText("想法标签").assertExists()
         compose.onNodeWithText("记账类别").assertExists()
-        // 类别管理只保留 MineHost 的一条顶栏，不叠「账单」顶栏与统计入口。
+        // 标签管理只保留 MineHost 的一条顶栏，不叠「账单」顶栏与统计入口。
         compose.onAllNodesWithText("账单").assertCountEquals(0)
         compose.onAllNodesWithContentDescription("统计").assertCountEquals(0)
+        compose.onNodeWithTag("labelTab-category").performClick()
+        compose.onNodeWithText("当前类别").assertExists()
         assertBarHidden()
         pressBack()
-        compose.onNodeWithTag("settingsList").assertExists()
-        assertBarHidden()
-        compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithTag("mineOverview").assertExists()
         assertBarVisible()
-
+        // 设置里不再有标签入口。
         compose.onNodeWithTag("mineOverview").performScrollToNode(hasText("设置"))
         compose.onNodeWithText("设置").performClick()
-        compose.onNodeWithTag("settingsList").performScrollToNode(hasText("想法标签管理"))
-        compose.onNodeWithText("想法标签管理").performClick()
-        compose.onNodeWithText("想法标签").assertExists()
-        assertBarHidden()
-        compose.onNodeWithContentDescription("返回").performClick()
-        compose.onNodeWithTag("settingsList").assertExists()
-        assertBarHidden()
-        compose.onNodeWithContentDescription("返回").performClick()
-        compose.onNodeWithTag("mineOverview").assertExists()
-        assertBarVisible()
+        compose.onNodeWithTag("settingsList").performScrollToNode(hasText("导出备份"))
+        compose.onAllNodesWithText("标签管理").assertCountEquals(0)
     }
 
     @Test fun chatHistoryHidesBottomBarAndBackRestoresIt() {

@@ -16,7 +16,7 @@ object ClassicUiPack : QingjiUiPack {
     override val meta = UiPackMeta(
         id = DEFAULT_UI_PACK_ID,
         displayName = "经典极简",
-        subtitle = "暖白细线与三标签结构",
+        subtitle = "暖白 · 细线",
     )
 
     override val shellKey: String = STANDARD_THREE_TAB_SHELL_KEY
