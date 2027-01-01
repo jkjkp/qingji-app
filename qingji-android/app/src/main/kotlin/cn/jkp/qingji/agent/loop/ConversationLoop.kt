@@ -136,7 +136,7 @@ internal class ConversationLoop(
                 if (protocolRetried || correction.length()>0 || capture || repair!=null) return failure(turn)
                 protocolRetried = true
                 formatHint = true
-                correction = JSONArray().put(assistant("上次响应格式无效，未执行。直接回复自然语言，不复述消息包装。代码示例用代码块。操作和展示只能通过原生工具调用，参数完整、标识独立。"))
+                correction = JSONArray().put(assistant("上次响应格式无效，未执行。用自然语言回答，不照抄消息包装或工具返回的 JSON。代码示例用代码块。操作和展示只能通过原生工具调用，参数完整、标识独立。"))
                 return@repeat
             }
             // 收到合法调用后即消费格式提示。后续澄清或字段纠正各自限次，不能再次取得自动写入资格。

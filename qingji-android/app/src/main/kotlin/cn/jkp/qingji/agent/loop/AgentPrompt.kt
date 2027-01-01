@@ -50,10 +50,12 @@ recentQuestions 不因换题关闭。简答按 subject、basisMessageIds 回看�
         if (turn.noProgressSignature==REPAIR_WRITE) add("上次未形成提案。本次仅能按原话提出一项新增，必须等待确认。")
         add("可用账目类别 ${JSONArray(categories)}。管理类别或标签先 query_labels 查现状。")
         if (JSONObject(turn.params).optLong("max",65536)>16384L && JSONObject(turn.params).optBoolean("structured")) {
-            add("无需用户补充的回答可用普通文字。需要数据组件时单独调用 render_message 或在 ask_user.display 中提供相同结构。金额、比例和数量优先绑定 text 中的 value 别名。")
+            add("简单问题直接用自然语言回答，数字以工具结果为准。需要图表、表格等组件时使用 render_message 或 ask_user.display。目录中的 value 是已写好的完整表述，独立使用。")
             add("追问补图沿用上次回答范围，ledgerPeriod 仅提示历史查账月份，不自行扩大或引用旧金额。月收支对比按月分别查 query_ledger 的 start/end、want=total，引用 cash_flow。收支趋势、结余变化、分类占比、分类排行分别用 trend、balance、category_share、category_rank。仅用户指定图型才传 chart。render_message 的 chart 按目录对应来源的唯一 style 展示。无数据或无法出图时如实说明。")
             catalog?.let { add("可用本轮数据目录 " + it.promptJson()) }
-        } else add("使用简短文字回答。改用 resolve_question 单独关联已有问题。独立提醒格式为 reminderPlan={\"items\":[{\"anchor\":\"fixed\",\"at\":\"YYYY-MM-DDTHH:mm\"}]}。")
+        } else add("用 resolve_question 单独关联已有问题。独立提醒格式为 reminderPlan={\"items\":[{\"anchor\":\"fixed\",\"at\":\"YYYY-MM-DDTHH:mm\"}]}。")
+        add(if (compact) "按指定字数和段数答。" else
+            "默认简答，要求详述时充分展开。遵守用户指定的字数和段数，将总字数按段分配，不额外加前言、结语或重复举例。")
         if (turn.captureId!=null) add("这是先前待恢复的原话。先确认其原始目的，不能把追问、纠错或查询变成独立录入。")
     }.joinToString("\n")
 }

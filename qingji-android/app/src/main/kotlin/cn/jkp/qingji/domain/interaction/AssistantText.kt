@@ -11,12 +11,18 @@ private fun String.wholeObject(): JSONObject? = try {
     null
 }
 
+// 只认查账工具的整包结构，单独出现的金额字段也可能是用户要求的 JSON 示例。
+private fun JSONObject.isLedgerResult() =
+    optJSONArray("items") != null && optJSONArray("refs") != null && optJSONObject("query") != null &&
+        has("coverage") && (has("expense_fen") && has("income_fen") && has("net_fen") ||
+            opt("audit") == "title" && has("checked") && has("missing"))
+
 // 会话记录、请求上下文和展示参数都不能充当普通回复。显式代码示例另行处理。
 private fun JSONObject.isConversationData() =
     opt("kind") == "message" && has("text") ||
         opt("kind") == "conversation_context" ||
         opt("role") == "assistant" && has("content") ||
-        has("version") && optJSONArray("blocks") != null
+        has("version") && optJSONArray("blocks") != null || isLedgerResult()
 
 /** 只检查模型输出的协议结构。泄漏的参数不能转成调用，也不能作为回答保存。 */
 internal fun String.exposesProtocol(): Boolean {

@@ -164,6 +164,18 @@ class ConversationMemoryProtocolTest {
         assertFalse("tool_call_id" in subsequent.toString())
     }
 
+    @Test fun writingConstraintsReachBothPromptSizesWithoutChangingTheRequest() {
+        val input = "请分四段写一篇约400字的时间管理建议，直接给出正文。"
+        for (limit in listOf(8192, 65536)) {
+            val turn = say(input, max = limit)
+            val prompt = AgentPrompt.system(turn, emptyList(), null)
+            assertTrue("字数" in prompt && "段数" in prompt)
+            if (limit == 65536) assertTrue("按段分配" in prompt)
+            val packet = requireNotNull(ConversationMemory(state, turn).compose(JSONArray()))
+            assertEquals(input, packet.messages.getJSONObject(1).getString("content"))
+        }
+    }
+
     @Test fun longChatReservesTheActualPromptBeforeAddingOldMessages() {
         repeat(50) { say("以前".repeat(360)) }
         val turn = say("六点半",max=16384)

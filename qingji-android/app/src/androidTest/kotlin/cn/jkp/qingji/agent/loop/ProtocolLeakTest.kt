@@ -5,6 +5,7 @@ import cn.jkp.qingji.agent.transport.ToolCall
 import cn.jkp.qingji.ui.chat.ChatBlock
 import cn.jkp.qingji.ui.chat.mapMessages
 import cn.jkp.qingji.data.conversation.session.SessionTurn
+import cn.jkp.qingji.data.ledger.LedgerInput
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -86,6 +87,38 @@ class ProtocolLeakTest : ConversationLoopFixture() {
         assertEquals("terminal",failed.status)
         assertFalse(failed.lastError.isNullOrBlank())
         assertFalse(messages(failed).any { it.role=="assistant" })
+    }
+
+    @Test fun echoedLedgerResultGetsOneCorrectionWithoutRepeatingTheRead() = scenario {
+        val food = categories().first { it.name == "餐饮" }.id
+        ledger.save(null, LedgerInput("expense", false, "25", food, "餐费", now))
+        for (repeatLeak in listOf(false, true)) {
+            val t = input("今天总共支出了多少？")
+            var steps = 0
+            var raw = ""
+            val model = Model { _, history, _ ->
+                when (++steps) {
+                    1 -> calls(call("query_ledger", "start" to "2026-12-26", "end" to "2026-12-26",
+                        "want" to "total", "type" to "expense"))
+                    2 -> {
+                        val result = lastResult(history)
+                        assertEquals(2500L, result.getLong("expense_fen"))
+                        raw = result.toString()
+                        say(raw)
+                    }
+                    3 -> say(if (repeatLeak) raw else "今天支出 25 元。")
+                    else -> error("格式纠正只能进行一次")
+                }
+            }
+            val end = TurnLoop(turns, tools, model, writes, clock, answerReview = approved).run(t.conversationId, t.id)
+            assertEquals(3, steps)
+            db.sessions.store.trimCache()
+            val stored = messages(t)
+            assertEquals(1, stored.count { it.role == "tool" })
+            assertFalse(stored.any { it.role == "assistant" && "expense_fen" in it.content.orEmpty() })
+            assertEquals(repeatLeak, end.lastError != null)
+            if (!repeatLeak) assertEquals("今天支出 25 元。", stored.last().content)
+        }
     }
 
     @Test fun oldAssistantWrapperIsReadAsTextOnlyForDisplayAndHistory() = scenario {
