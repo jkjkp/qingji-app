@@ -1,5 +1,6 @@
 package cn.jkp.qingji.data.conversation
 
+import cn.jkp.qingji.domain.interaction.CURRENT_PROTOCOL
 import cn.jkp.qingji.data.conversation.session.AgentExecution
 import cn.jkp.qingji.data.conversation.session.IntentEvent
 import cn.jkp.qingji.data.conversation.session.OperationRejected
@@ -25,7 +26,7 @@ import java.util.UUID
 internal fun SessionState.batch(batchId: String) = proposals.values.filter { it.batchId == batchId }.sortedBy { it.id }
 
 /** 已产生本轮提案、发出问题或取消过原卡的回合不能作为单纯读取重放。 */
-internal fun SessionState.readingCapture(turn: SessionTurn) = turn.captureId!=null && turn.isV3 &&
+internal fun SessionState.readingCapture(turn: SessionTurn) = turn.captureId!=null && turn.usesCurrentProtocol &&
     proposals.values.none { it.turnId==turn.id } && interactions.values.none {
         it.turnId==turn.id || it.batchId!=null && it.responseMessageId?.let { id -> messages[id]?.turnId }==turn.id
     }
@@ -53,17 +54,6 @@ internal suspend fun TurnRepository.interruptIn(tx: SessionTransaction, id: Long
     }
 }
 
-/** 旧版本可能把追问或修改误送到待归纳队列。停止自动处理，保留同一条原话供手动继续。 */
-internal suspend fun SessionRuntime.holdCapture(turn: SessionTurn, clock: TimeProvider): SessionTurn {
-    change(turn.conversationId, clock) {
-        require(state.activeTurn == turn && turn.status == "running" && turn.captureId != null && turn.roundCount == 0)
-        val request = JSONObject().put("status","failed").put("hold",true)
-            .put("reason","这次请求需要原对话。已保留原话，请核对后继续。")
-        record(IntentEvent(UUID.randomUUID().toString(), "queue", turn.id, request.toString(), clock.nowMillis()))
-    }
-    return read(turn.conversationId) { it.turns.getValue(turn.id) }
-}
-
 private fun SessionState.checkDecision(batchId: String, selected: Set<Long>) {
     val decision = interactions.values.single { it.batchId == batchId }
     check(decision.decisionStatus == DecisionStatus.Confirmed && decision.responseKey != null)
@@ -71,7 +61,7 @@ private fun SessionState.checkDecision(batchId: String, selected: Set<Long>) {
     check(response.getString("action") == InteractionAction.Confirm)
     val ids = response.getJSONArray("selected")
     check(ids.length() == selected.size && (0 until ids.length()).map { ids.getLong(it) }.toSet() == selected)
-    checkV3Decision(decision,response,batch(batchId),selected)
+    checkTypedDecision(decision,response,batch(batchId),selected)
 }
 
 internal fun SessionTransaction.freezeBatch(
@@ -81,6 +71,7 @@ internal fun SessionTransaction.freezeBatch(
     val chosen = rows.filter { it.id in selected }
     require(chosen.size == selected.size && chosen.isNotEmpty())
     requireNotNull(state.turns[rows.first().turnId]).checkDraftVersions(rows)
+    if (!undo) state.checkEntryAmounts(chosen)
     if (!undo) require(chosen.none { JSONObject(it.payload).has("pendingReminder") }) {
         "请先说明何时提醒，或告诉我不用提醒。"
     }
@@ -109,7 +100,6 @@ internal fun SessionTransaction.freezeBatch(
     record(IntentEvent(UUID.randomUUID().toString(), if (undo) "undo" else "confirm",
         rows.first().turnId, request.toString(), now))
 }
-
 /** 与正常路径共用，恢复时只依赖文件中已冻结的操作和同一业务事务生成的凭据。 */
 internal class SessionOperations(
     private val db: QingjiDatabase,
@@ -249,7 +239,7 @@ internal fun SessionTransaction.publishConfirmation(batchId: String, now: Long, 
         val status = if (result != null) "done" else "cancelled"
         val id = result?.getLong("id") ?: row.targetId
         val receipt = JSONObject().put("status", status).put("id", id)
-        if (payload.checkedProtocol()==3) receipt.put("executed",result!=null).put("saved",result?.has("saved")==true)
+        if (payload.checkedProtocol()==CURRENT_PROTOCOL) receipt.put("executed",result!=null).put("saved",result?.has("saved")==true)
             .put("targetType",row.targetType).put("operation",row.tool).put("proposalId",row.id)
             .put("committedAt",now.takeIf { result!=null })
         if (result != null) {
@@ -258,7 +248,7 @@ internal fun SessionTransaction.publishConfirmation(batchId: String, now: Long, 
             if (result.has("saved")) {
                 val saved = result.getJSONObject("saved")
                 payload.put("saved", saved)
-                if (payload.checkedProtocol()==3) receipt.put("record",saved)
+                if (payload.checkedProtocol()==CURRENT_PROTOCOL) receipt.put("record",saved)
                 // 原始工具参数早于用户编辑。正常确认与中断恢复都以同一笔事务的写后快照为准。
                 if (row.targetType == "task" && (row.tool == "propose_task" || row.tool == "propose_edit")) {
                     receipt.put("saved_task", JSONObject(saved, taskReceiptFields))

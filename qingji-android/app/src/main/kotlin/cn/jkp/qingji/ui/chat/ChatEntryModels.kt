@@ -33,7 +33,7 @@ internal sealed interface ChatBlock {
         val interaction: SessionInteraction,
         val live: List<SessionProposal>,
         val items: List<ProposalItem>,
-        val legacyQuestion: Boolean = true,
+        val legacyQuestion: Boolean = true, val review: String? = null,
     ) : ChatBlock
 
     data class Choice(

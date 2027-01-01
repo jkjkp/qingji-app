@@ -11,7 +11,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.time.LocalTime
 
-class FlexibleReminderTest : V2ActionFixture() {
+class FlexibleReminderTest : ActionFixture() {
     private val day = "2026-12-27"
     private val fixed = ReminderSpec("fixed", at="${day}T18:00", strength="important")
     private val custom = ReminderPlan(listOf(ReminderSpec("start",30),fixed,ReminderSpec("due",-15,strength="strong")),30,4)
@@ -61,7 +61,7 @@ class FlexibleReminderTest : V2ActionFixture() {
         assertEquals(listOf(ReminderSpec("due", strength="important")),ReminderPlan.decode(item.reminderPlan!!).items)
         assertTrue(item.dueReminder && !item.startReminder)
         assertEquals(millis(fixed.at),item.alerts(LocalTime.NOON,zone).single().time)
-        assertTrue(row.hasReminder())
+        assertTrue(JSONObject(row.payload).getJSONObject("saved").taskReminders().items.isNotEmpty())
     }
 
     @Test fun unscheduledExistingTaskKeepsIndependentReminderWithoutDates() = scenario {
@@ -74,10 +74,10 @@ class FlexibleReminderTest : V2ActionFixture() {
         assertEquals(millis(fixed.at),item.alerts(LocalTime.NOON,zone).single().time)
     }
 
-    @Test fun modelScheduleAndNoteCannotOverrideTheSpokenReminder() = scenario {
+    @Test fun offsetReminderUsesMeetingTime() = scenario {
         val saved = commit("明天下午三点开会，提前半小时提醒我",
-            task("开会","dueDate" to day,"dueTime" to "14:30","dueReminder" to true,
-                "note" to "提前半小时提醒我","reminderPlan" to body))
+            task("开会","dueDate" to day,"dueTime" to "15:00",
+                "reminderPlan" to JSONObject(ReminderPlan(listOf(ReminderSpec("due",-30))).encode())))
         val item = requireNotNull(tasks.findActive(saved.targetId!!))
         assertEquals("15:00",item.dueTime)
         assertNull(item.note)

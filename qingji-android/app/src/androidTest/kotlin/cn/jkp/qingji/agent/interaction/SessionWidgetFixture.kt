@@ -7,6 +7,7 @@ import cn.jkp.qingji.domain.time.SystemTimeProvider
 
 internal suspend fun InteractionRepository.addWidget(db: QingjiDatabase, message: SessionMessage) =
     db.sessions.change(message.conversationId, SystemTimeProvider) {
-        val id = insert(message)
+        // 模拟未关联新协议回合的历史正文消息。
+        val id = insert(message.copy(turnId=null))
         registerWidgets(this, state.messages.getValue(id))
     }

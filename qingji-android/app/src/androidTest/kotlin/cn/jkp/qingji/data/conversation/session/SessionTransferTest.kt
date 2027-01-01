@@ -61,7 +61,7 @@ class SessionTransferTest {
     }
 
     private fun open() = Room.databaseBuilder(context, QingjiDatabase::class.java, name)
-        .addMigrations(MIGRATION_13_14, cn.jkp.qingji.data.database.MIGRATION_14_15, cn.jkp.qingji.data.database.MIGRATION_15_16, cn.jkp.qingji.data.database.MIGRATION_16_17).build()
+        .addMigrations(MIGRATION_13_14, cn.jkp.qingji.data.database.MIGRATION_14_15, cn.jkp.qingji.data.database.MIGRATION_15_16, cn.jkp.qingji.data.database.MIGRATION_16_17, cn.jkp.qingji.data.database.MIGRATION_17_18).build()
 
     private fun interrupted(failAt: Int) = runBlocking {
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())

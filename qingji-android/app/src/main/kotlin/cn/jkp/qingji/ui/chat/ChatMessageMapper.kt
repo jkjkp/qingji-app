@@ -1,15 +1,15 @@
 package cn.jkp.qingji.ui.chat
 
-import cn.jkp.qingji.domain.interaction.containsInternalReceipt
+import cn.jkp.qingji.domain.interaction.CURRENT_PROTOCOL
+import cn.jkp.qingji.domain.interaction.historicalAssistantText
 import cn.jkp.qingji.domain.interaction.recordName
-import cn.jkp.qingji.agent.loop.unrelatedReceipts
 import cn.jkp.qingji.agent.structured.DisplayBlock
 import cn.jkp.qingji.agent.structured.DisplayMessage
 import cn.jkp.qingji.agent.structured.ModelBlock
 import cn.jkp.qingji.agent.structured.RenderCatalog
 import cn.jkp.qingji.agent.structured.StructuredSnapshots
 import cn.jkp.qingji.data.conversation.hasQuestionProtocol
-import cn.jkp.qingji.data.conversation.isV3Question
+import cn.jkp.qingji.data.conversation.isInlineQuestion
 import cn.jkp.qingji.data.conversation.QuestionDefinition
 import cn.jkp.qingji.data.conversation.session.SessionInteraction
 import cn.jkp.qingji.data.conversation.session.SessionMessage
@@ -135,14 +135,13 @@ internal fun mapMessages(
         } else {
             val blocks = mutableListOf<ChatBlock>()
             val versioned = row.role == "assistant" && row.hasQuestionProtocol()
-            val parsed = if (row.role == "assistant" && !versioned) cachedWidget(row) else null
+            val historyText = if (row.role == "assistant" && row.kind == "message") row.content?.historicalAssistantText() else row.content
+            val parsed = if (row.role == "assistant" && !versioned && historyText == row.content) cachedWidget(row) else null
             // 模型把说明文字和组件 JSON 一起返回时，说明文字仍然要显示，JSON 交给组件渲染。
             val prose = when {
-                row.role=="assistant" && row.kind=="message" && row.content?.containsInternalReceipt()==true ->
-                    cn.jkp.qingji.domain.interaction.UNVERIFIED_REPLY
                 parsed != null -> parsed.prose
                 row.role=="user" && row.interactionId!=null -> row.buttonText(byId[row.interactionId])
-                else -> row.content
+                else -> historyText
             }
             val resolved = row.kind=="tool_call" && row.payload?.contains("titleReview")==true &&
                 byMessage[row.id].orEmpty().any { it.type=="proposal" && it.decisionStatus!="pending" }
@@ -150,7 +149,7 @@ internal fun mapMessages(
             val historical=audit && row.turnId in reversedBatches
             val link = row.recordLink()
             val components = byMessage[row.id].orEmpty().mapNotNull { block ->
-                if (versioned && block.type != "proposal" && !block.isV3Question) return@mapNotNull null
+                if (versioned && block.type != "proposal" && !block.isInlineQuestion) return@mapNotNull null
                 val component = blockOf(block, live[block.batchId].orEmpty())
                 if (versioned && component is ChatBlock.Proposal) component.copy(legacyQuestion = false) else component
             }
@@ -162,7 +161,7 @@ internal fun mapMessages(
             }
             if (!visible.isNullOrBlank() && !resolved) {
                 blocks += ChatBlock.Text("m${row.id}", if (historical) "撤销前的结果 · $visible" else visible,
-                    link, legacyWidgets = !versioned)
+                    link, legacyWidgets = !versioned && historyText == row.content)
             }
             parsedSnapshots[row.id]?.let {
                 blocks += ChatBlock.Structured("d${row.id}", it.message.modelBlocks(), it.catalog)
@@ -175,7 +174,8 @@ internal fun mapMessages(
                 }
             }
             blocks += components
-            ChatEntry(row.id, row.role, if (row.role=="user") prose else row.content, row.replyToMessageId, blocks, row.createTime)
+            row.reviewComponent(byId[row.interactionId],live)?.let { blocks += it }
+            ChatEntry(row.id, row.role, if (row.role=="user") prose else historyText, row.replyToMessageId, blocks, row.createTime)
         }
     }
 }
@@ -234,8 +234,8 @@ private fun observationPayload(
         val ref=refs.optJSONObject(i) ?: return@repeat
         val item=inner.optJSONArray("items")?.optJSONObject(i) ?: JSONObject()
         val title=item.recordName().trim()
-        // V3 只保留真正来自本次查询的对象，不靠回复中是否出现标题判断归属。
-        val mentioned=if (outer.optInt("draftProtocol")==3) refs.length()==1
+        // 当前协议只保留真正来自本次查询的对象，不靠回复中是否出现标题判断归属。
+        val mentioned=if (outer.optInt("draftProtocol")==CURRENT_PROTOCOL) refs.length()==1
             else title.isNotBlank() && answerText?.contains(title,ignoreCase=true)==true
         if (!mentioned && !(refs.length()==1 && (answerText.isNullOrBlank() || title.isBlank()))) return@repeat
         if (ref.optLong("id")<=0 || ref.optString("kind") !in setOf("LEDGER","TODO","IDEA")) return@repeat
@@ -266,7 +266,7 @@ internal fun proposalItems(row: SessionInteraction): List<ProposalItem> {
 
 internal fun blockOf(row: SessionInteraction, live: List<SessionProposal>): ChatBlock? {
     if (row.type == "proposal") return ChatBlock.Proposal("i${row.id}", row, live, proposalItems(row))
-    if (row.isV3Question) {
+    if (row.isInlineQuestion) {
         val parsed = runCatching { QuestionDefinition.read(row.definition) }.getOrNull() ?: return null
         val options = parsed.options.map { LocalWidget.Option(it.id, it.label) }
         return ChatBlock.Choice("i${row.id}", row, LocalWidget.Choice(parsed.question, options, true), parsed.options)

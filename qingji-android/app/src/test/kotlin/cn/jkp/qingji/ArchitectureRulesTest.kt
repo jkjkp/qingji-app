@@ -35,6 +35,16 @@ class ArchitectureRulesTest {
         assertTrue("$rule 违规:\n" + offenders.joinToString("\n"), offenders.isEmpty())
     }
 
+    @Test fun conversationImplementationUsesRoleBasedNames() {
+        val names = Regex("""\b[Vv][123](?:[A-Z0-9_]|\b)""")
+        val scoped = sources.filterKeys { it.startsWith("agent/") || it.startsWith("data/conversation/") ||
+            it.startsWith("ui/chat/") || it.startsWith("domain/interaction/") }
+        assertNoOffenders("对话实现以职责命名，格式标记集中管理",scoped.filter { (path,source) ->
+            names.containsMatchIn(path) || names.containsMatchIn(source.lineSequence()
+                .filterNot { it.trimStart().startsWith("*") || it.startsWith("import ") }.joinToString("\n"))
+        }.keys.toList())
+    }
+
     @Test fun domainHasNoOutwardDependencies() {
         val pattern = """cn\.jkp\.qingji\.(data|agent|ui|reminder|MainActivity)\b"""
         assertNoOffenders(

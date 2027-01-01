@@ -110,6 +110,14 @@ class IdeaScreenTest {
         } finally { db.close() }
     }
 
+    private fun saveAndReturn() {
+        compose.onNodeWithText("保存").assertIsEnabled().performClick()
+        compose.waitUntil(5000) { compose.onAllNodesWithText("已保存").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("已保存").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("想法内容").assertIsDisplayed()
+        compose.onNodeWithContentDescription("返回").performClick()
+    }
+
     @Test fun titleCanBeEnteredEditedAndCleared() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, QingjiDatabase::class.java).build()
@@ -124,7 +132,7 @@ class IdeaScreenTest {
             restore.emulateSavedInstanceStateRestore()
             compose.onNodeWithContentDescription("想法标题").assertTextEquals("夏天的计划")
             compose.onNodeWithContentDescription("想法内容").assertTextEquals("去海边看日落")
-            compose.onNodeWithText("保存").performClick()
+            saveAndReturn()
             compose.waitUntil(5000) {
                 compose.onAllNodesWithContentDescription("新增想法").fetchSemanticsNodes().isNotEmpty() &&
                     compose.onAllNodesWithText("夏天的计划").fetchSemanticsNodes().isNotEmpty()
@@ -133,7 +141,7 @@ class IdeaScreenTest {
             compose.onNodeWithText("夏天的计划").performClick()
             compose.onNodeWithContentDescription("想法标题").performTextReplacement("")
             closeSoftKeyboard()
-            compose.onNodeWithText("保存").performClick()
+            saveAndReturn()
             compose.waitUntil(5000) {
                 compose.onAllNodesWithContentDescription("新增想法").fetchSemanticsNodes().isNotEmpty() &&
                     compose.onAllNodesWithText("夏天的计划").fetchSemanticsNodes().isEmpty()
@@ -183,7 +191,7 @@ class IdeaScreenTest {
             compose.onNodeWithText("完成").performClick()
             restore.emulateSavedInstanceStateRestore()
             compose.onNodeWithText("生活").assertExists()
-            compose.onNodeWithText("保存").performClick()
+            saveAndReturn()
             compose.waitUntil(5000) {
                 compose.onAllNodesWithContentDescription("新增想法").fetchSemanticsNodes().isNotEmpty() &&
                     compose.onAllNodesWithText("今天很累但完成了方案").fetchSemanticsNodes().isNotEmpty()
@@ -195,7 +203,7 @@ class IdeaScreenTest {
             compose.onAllNodesWithText("今天很累但完成了方案").filterToOne(hasClickAction()).performClick()
             compose.onNodeWithContentDescription("想法内容").performTextReplacement("今天还行")
             closeSoftKeyboard()
-            compose.onNodeWithText("保存").performClick()
+            saveAndReturn()
             compose.waitUntil(5000) {
                 compose.onAllNodesWithContentDescription("新增想法").fetchSemanticsNodes().isNotEmpty() &&
                     compose.onAllNodesWithText("今天还行").fetchSemanticsNodes().isNotEmpty()

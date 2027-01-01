@@ -25,11 +25,12 @@ import cn.jkp.qingji.domain.activity.ActivityKind
 
 data class LedgerInput(
     val type: String, val refund: Boolean, val amount: String, val categoryId: Long,
-    val note: String, val occurredTime: Long, val title: String = "",
+    val note: String, val occurredTime: Long, val title: String = "", val fxSnapshot: String? = null,
 )
 data class DeletedEntry(val id: Long, val token: Long)
 
 class LedgerRepository(internal val db: QingjiDatabase, internal val time: TimeProvider = SystemTimeProvider) {
+    internal val exchangeRates get() = db.exchangeRates
     private val entries = db.ledger()
     internal val categories = db.ledgerCategories()
     private val activity = ActivityRecorder(db.activityEvents(), time)
@@ -68,6 +69,7 @@ class LedgerRepository(internal val db: QingjiDatabase, internal val time: TimeP
 
     suspend fun save(id: Long?, input: LedgerInput): Long = db.withTransaction {
         val amount = parseAmountFen(input.amount)
+        val fx = input.fxSnapshot?.let { cn.jkp.qingji.domain.ledger.ForeignMoney.decode(it).verify(amount) }
         require(input.type in listOf("expense", "income")) { "收支类型无效" }
         require(!input.refund || input.type == "income") { "退款必须记为收入" }
         val old = id?.let { requireNotNull(entries.find(it)) { "账目已不存在" } }
@@ -77,7 +79,7 @@ class LedgerRepository(internal val db: QingjiDatabase, internal val time: TimeP
         checkCapacity(amount, old?.amountFen ?: 0)
         val now = time.nowMillis()
         val entry = LedgerEntryEntity(id = id ?: 0, entryType = input.type, isRefund = input.refund,
-            amountFen = amount, categoryId = category.id, note = input.note.trim().ifEmpty { null },
+            fxSnapshot = fx?.json()?.toString(), amountFen = amount, categoryId = category.id, note = input.note.trim().ifEmpty { null },
             title = input.title.trim().ifEmpty { null },
             occurredTime = input.occurredTime, createTime = old?.createTime ?: now,
             updateTime = maxOf(now, old?.updateTime ?: now))

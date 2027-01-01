@@ -36,7 +36,7 @@ internal fun ExecutionSetting() {
     SettingsDivider()
     SettingsRow(
         title = "新增记录总是确认",
-        subtitle = "修改、删除与批量操作仍需确认",
+        subtitle = "外币、修改、删除与批量操作仍需确认",
         trailing = {
             Switch(
                 checked = confirm,

@@ -1,5 +1,6 @@
 package cn.jkp.qingji.data.conversation
 
+import cn.jkp.qingji.domain.interaction.CURRENT_PROTOCOL
 import cn.jkp.qingji.data.conversation.session.SessionInteraction
 import cn.jkp.qingji.data.conversation.session.SessionMessage
 import cn.jkp.qingji.data.conversation.session.SessionTurn
@@ -8,9 +9,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 private fun String?.versionedQuestion() = this != null && contains("\"draftProtocol\"") &&
-    runCatching { JSONObject(this).optInt("draftProtocol") >= 3 }.getOrDefault(false)
+    runCatching { JSONObject(this).optInt("draftProtocol") >= CURRENT_PROTOCOL }.getOrDefault(false)
 
-internal val SessionInteraction.isV3Question: Boolean
+internal val SessionInteraction.isInlineQuestion: Boolean
     get() = type == InteractionType.Choice && definition.versionedQuestion()
 
 internal fun SessionTurn?.usesQuestionProtocol() = this?.params.versionedQuestion()
@@ -60,7 +61,7 @@ internal data class QuestionOption(
 internal data class QuestionDefinition(
     val question: String, val options: List<QuestionOption>, val basisMessageIds: List<Long> = emptyList(),
 ) {
-    fun json(call: String) = JSONObject().put("draftProtocol", 3).put("presentedCallId", call)
+    fun json(call: String) = JSONObject().put("draftProtocol", CURRENT_PROTOCOL).put("presentedCallId", call)
         .put("question", question).put("options", JSONArray(options.map { it.json() }))
         .put("basisMessageIds",basisMessageIds.takeIf { it.isNotEmpty() }?.let { JSONArray(it) })
 
@@ -79,7 +80,7 @@ internal data class QuestionDefinition(
 
         fun read(raw: String): QuestionDefinition {
             val data = runCatching { JSONObject(raw) }.getOrNull() ?: throw IllegalArgumentException("问题格式不正确")
-            require(!data.has("draftProtocol") || data.opt("draftProtocol") == 3) { "该问题版本暂不支持。" }
+            require(!data.has("draftProtocol") || data.opt("draftProtocol") == CURRENT_PROTOCOL) { "该问题版本暂不支持。" }
             val question = data.requiredText("question")
             val items = if (!data.has("options")) JSONArray()
                 else requireNotNull(data.optJSONArray("options")) { "选项格式不正确" }

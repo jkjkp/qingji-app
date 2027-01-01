@@ -24,6 +24,19 @@ class AlertPlanTest {
     private fun fixed(clock: String) = ReminderSpec("fixed", at = "${day}T$clock")
     private fun TaskEntity.at(plan: ReminderPlan) = copy(reminderPlan = plan.encode()).alerts(hour, zone)
 
+    @Test fun lunarNewYearAdvanceAcrossYearAndIndependentCompletion() {
+        val rule = RepeatRule(PeriodKind.YEARLY, LocalDate.of(2026,1,1), setOf(1), setOf(hour),
+            lunar = cn.jkp.qingji.domain.calendar.LunarPattern(1, cn.jkp.qingji.domain.calendar.LeapPolicy.REGULAR))
+        val plan = ReminderPlan(listOf(ReminderSpec("due", -60 * 1440), ReminderSpec("due")))
+        fun upcoming(done: Set<String>) = repeatAlerts(base.copy(repeatRule = rule.encode()), rule, plan, done,
+            Instant.parse("2026-12-01T00:00:00Z").toEpochMilli(), zone, hour, emptySet(), emptySet(), 0)
+        val slot = "2027-02-06 09:00"
+        assertEquals(listOf("2026-12-08T09:00:00Z", "2027-02-06T09:00:00Z"), upcoming(emptySet())
+            .filter { it.occurrence == slot }.map { Instant.ofEpochMilli(it.time).toString() })
+        assertEquals(" · 事项 2027-02-06 农历正月初一", upcoming(emptySet()).first().lunarLabel())
+        assertTrue(upcoming(setOf(slot)).first().occurrence.startsWith("2028-"))
+    }
+
     @Test fun oneTaskWithMultipleRemindersAndOneCompletion() {
         val plan = ReminderPlan(listOf(ReminderSpec("due", -15), fixed("18:00"), ReminderSpec("start")), 30, 2)
         val alerts = base.at(plan)

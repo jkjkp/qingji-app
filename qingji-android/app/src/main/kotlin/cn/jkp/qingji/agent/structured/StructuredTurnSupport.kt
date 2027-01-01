@@ -6,7 +6,6 @@ import cn.jkp.qingji.data.conversation.session.SessionTurn
 import cn.jkp.qingji.domain.ledger.money
 import org.json.JSONArray
 import org.json.JSONObject
-import cn.jkp.qingji.domain.structured.ChartStyle
 import cn.jkp.qingji.domain.structured.CatalogView
 import cn.jkp.qingji.domain.structured.CatalogCell
 import cn.jkp.qingji.domain.structured.ViewKind
@@ -27,6 +26,7 @@ object StructuredTurnSupport {
     fun catalog(history: JSONArray): RenderCatalog? {
         val views = LinkedHashMap<String, CatalogView>()
         val values = LinkedHashMap<String, String>()
+        val periods = sortedMapOf<String, JSONObject>()
         for (index in 0 until history.length()) {
             val message = history.optJSONObject(index) ?: continue
             if (message.optString("role") != "tool") continue
@@ -36,12 +36,22 @@ object StructuredTurnSupport {
                     // 写入已变更本地数据，写前只读查询生成的视图和标量已过期，清空以免写后仍展示旧状态。
                     views.clear()
                     values.clear()
+                    periods.clear()
                 }
                 result.optBoolean("overview") -> overview(result, views, values)
-                result.has("expense_fen") -> ledger(result, views, values)
+                result.has("expense_fen") -> {
+                    ledger(result, views, values)
+                    result.ledgerPeriod()?.let { periods[it] = result }
+                }
                 else -> itemsView(result.optJSONArray("items"), views, values)
             }
         }
+        if (periods.size > 1) {
+            // 多月不能把最后一次查询的数字当作整个区间的汇总。
+            views.keys.removeAll(setOf("income", "spend", "net"))
+            values.remove("summary")
+        }
+        periods.monthlyChart()?.let { views[it.alias] = it }
         if (views.isEmpty()) return null
         return RenderCatalog(SCOPE, views, values)
     }
@@ -175,31 +185,7 @@ object StructuredTurnSupport {
         views["income"] = metric("income", "收入", income)
         views["net"] = metric("net", "结余", net)
 
-        val chart = result.optJSONObject("chart_spec")
-        if (chart != null) {
-            val points = chart.optJSONArray("points")
-            val rows = (0 until (points?.length() ?: 0)).mapNotNull { index ->
-                val point = points?.optJSONObject(index) ?: return@mapNotNull null
-                listOf(CatalogCell.Text(point.optString("label")), CatalogCell.Amount(point.optLong("value")))
-            }
-            if (rows.isNotEmpty()) {
-                val style = when (chart.optString("type")) {
-                    "line" -> ChartStyle.Line
-                    "pie" -> ChartStyle.Pie
-                    else -> ChartStyle.Bar
-                }
-                views["categories"] = CatalogView(
-                    alias = "categories",
-                    label = chart.optString("label").ifBlank { "分类支出" },
-                    allows = setOf(ViewKind.Table, ViewKind.Chart),
-                    columns = listOf("name", "amount"),
-                    styles = setOf(style),
-                    rows = rows,
-                    labels = mapOf("name" to "分类", "amount" to "金额"),
-                    formats = mapOf("amount" to "fen"),
-                )
-            }
-        }
+        result.optJSONObject("chart_spec")?.chartView()?.let { views[it.alias] = it }
         // 从明细中提取按金额降序的支出排行，供追问“最大开销 / 前三”时直接展示具体项目与金额，避免反复复读总账。
         val expenses = topExpenses(result.optJSONArray("items"))
         if (expenses.isNotEmpty()) {

@@ -68,6 +68,23 @@ class LedgerDetailEditorTest {
         } finally { db.close() }
     }
 
+    @Test fun manualForeignAmountRequiresPreviewAndPersistsOriginal() {
+        val saved = edit {
+            text("用外币记账").performScrollTo().performClick()
+            text("原币金额").performTextInput("68.8")
+            closeSoftKeyboard()
+            text("手动汇率").performClick()
+            text("1 USD 折合人民币（元）").performTextInput("7.15")
+            closeSoftKeyboard()
+            text("换算").performClick()
+            text("¥491.92").assertExists()
+            text("使用此金额").performClick()
+            text("保存").assertIsEnabled().performClick()
+        }
+        assertEquals(49192L, saved.amountFen)
+        assertEquals("USD", cn.jkp.qingji.domain.ledger.ForeignMoney.decode(saved.fxSnapshot!!).currency)
+    }
+
     @Test fun validateAmountChangeCategoryAndSaveRefund() {
         val saved = edit {
             val amount = field("金额（元）").assertIsNotFocused()

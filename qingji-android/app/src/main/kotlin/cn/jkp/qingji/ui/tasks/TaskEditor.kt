@@ -272,7 +272,8 @@ internal fun TaskEditor(
             TaskStyleEditor(repository, typeId) { typeId = it }
         }
         if (task?.repeatRule != null) InlineNotice("修改将应用于整组重复待办")
-        RepeatEditor(rule, (startDate.ifBlank { dueDate }).takeIf { it.isNotEmpty() }?.let(LocalDate::parse) ?: today, dueTime) { next ->
+        val repeatStart = (startDate.ifBlank { dueDate }).takeIf { it.isNotEmpty() }?.let(LocalDate::parse) ?: today
+        RepeatEditor(rule, repeatStart, dueTime, today, dueDate.takeIf { it.isNotEmpty() }?.let(LocalDate::parse) ?: repeatStart) { next ->
             rule = next
         }
         if (task != null && rule != null && rule == task.repeatRule) RepeatHistory(task.id, RepeatRule.decode(checkNotNull(rule)), today)

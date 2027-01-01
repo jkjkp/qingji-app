@@ -1,5 +1,8 @@
 package cn.jkp.qingji.domain.structured
 
+/** 展示目录每张表或图可完整保存的最大行数。 */
+internal const val MAX_VIEW_ROWS = 100
+
 /** 目录视图允许的组件类型，与模型块 kind 对应但不包含纯排版组件。 */
 enum class ViewKind(val wire: String) {
     Metric("metric"),
@@ -44,4 +47,6 @@ enum class ChartStyle(val wire: String) {
     Bar("bar"),
     Line("line"),
     Pie("pie"),
+    Grouped("grouped"),
+    Diverging("diverging"),
 }

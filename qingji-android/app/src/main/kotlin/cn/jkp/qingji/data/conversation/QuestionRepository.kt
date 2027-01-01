@@ -1,5 +1,6 @@
 package cn.jkp.qingji.data.conversation
 
+import cn.jkp.qingji.domain.interaction.CURRENT_PROTOCOL
 import cn.jkp.qingji.data.conversation.session.SessionInteraction
 import cn.jkp.qingji.data.conversation.session.SessionMessage
 import cn.jkp.qingji.data.conversation.session.SessionState
@@ -33,7 +34,7 @@ internal fun SessionState.isQuestionBasis(
         input.kind!="message" || input.status!="complete" || input.turnId in deferred) return false
     if (input.actionKey==null) return true
     val question = interactions[input.interactionId] ?: return false
-    if (!question.isV3Question || question.decisionStatus!=DecisionStatus.Answered ||
+    if (!question.isInlineQuestion || question.decisionStatus!=DecisionStatus.Answered ||
         question.messageId!=input.replyToMessageId || question.responseMessageId!=input.id ||
         question.responseKey!=input.actionKey) return false
     val response = question.response?.let(::JSONObject) ?: return false
@@ -46,7 +47,13 @@ internal class QuestionRepository(private val db: QingjiDatabase, private val cl
     suspend fun present(
         repo: TurnRepository, turn: SessionTurn, call: ToolCallInput, assistant: JSONObject,
     ): SessionTurn {
-        require(turn.isV3 && call.name == "ask_user" && call.id.isNotBlank())
+        return db.sessions.change(turn.conversationId, clock) { publish(this,repo,turn,call,assistant) }
+    }
+
+    /** 同条输入有独立新增时，和已挂好的确认卡在一次事务中发布。每个工具分别闭合。 */
+    suspend fun publish(tx: SessionTransaction, repo: TurnRepository, turn: SessionTurn,
+        call: ToolCallInput, assistant: JSONObject): SessionTurn {
+        require(turn.usesCurrentProtocol && call.name == "ask_user" && call.id.isNotBlank())
         val calls = assistant.optJSONArray("tool_calls")
         val wire = calls?.optJSONObject(0)
         require(assistant.optString("role") == "assistant" && calls?.length() == 1 &&
@@ -54,9 +61,9 @@ internal class QuestionRepository(private val db: QingjiDatabase, private val cl
             "提问需要一个独立的工具调用。"
         }
         val question = QuestionDefinition.read(call.arguments)
-        val owner = JSONObject(assistant.toString()).put("draftProtocol", 3)
-        return db.sessions.change(turn.conversationId, clock) {
-            require(state.activeTurn == turn && turn.status == "running") { "本轮对话已结束。" }
+        val owner = JSONObject(assistant.toString()).put("draftProtocol", CURRENT_PROTOCOL)
+        return with(tx) {
+            require(state.turns[turn.id]==turn && (turn.detachedDraft || state.activeTurn == turn && turn.status == "running")) { "本轮对话已结束。" }
             if (question.basisMessageIds.isNotEmpty()) {
                 val upper = JSONObject(requireNotNull(turn.params)).exactLong("inputSeq")
                 val deferred = state.deferredInputTurns()
@@ -73,7 +80,8 @@ internal class QuestionRepository(private val db: QingjiDatabase, private val cl
                 .put("interaction_id", id).put("revision", 1)
             val receipt = JSONObject().put("role", "tool").put("tool_call_id", call.id)
                 .put("content", result.toString())
-            val done = repo.checkpointIn(this, turn, "terminal", listOf(owner, receipt))
+            val done = repo.checkpointIn(this,turn,if (turn.detachedDraft) "waiting_user" else "terminal",
+                listOf(owner,receipt),updateQueue=!turn.detachedDraft)
             val card = SessionInteraction(
                 conversationId = state.id, turnId = turn.id, messageId = messageId,
                 blockId = "question", type = InteractionType.Choice, blocking = false,
@@ -95,16 +103,16 @@ internal class QuestionRepository(private val db: QingjiDatabase, private val cl
 
     private fun SessionTransaction.pending(expected: SessionInteraction): SessionInteraction {
         val row = state.interactions[expected.id]
-        require(row != null && row == expected && row.isV3Question &&
+        require(row != null && row == expected && row.isInlineQuestion &&
             row.decisionStatus == DecisionStatus.Pending && !row.blocking &&
-            state.turns[row.turnId]?.isV3 == true && JSONObject(row.definition).opt("draftProtocol") == 3) {
+            state.turns[row.turnId]?.usesCurrentProtocol == true && JSONObject(row.definition).opt("draftProtocol") == CURRENT_PROTOCOL) {
             "问题已更新或已处理。"
         }
         return row
     }
 
     private fun SessionTransaction.checkTargets(turn: SessionTurn,options: List<QuestionOption>) {
-        val pending = mutableMapOf<Long,Pair<PendingDraft,V3ProposalScope>>()
+        val pending = mutableMapOf<Long,Pair<PendingDraft,ProposalScope>>()
         for (option in options) {
             val id = option.targets.firstOrNull()?.interactionId ?: continue
             require(option.targets.all { it.interactionId==id }) {
@@ -130,7 +138,7 @@ internal class QuestionRepository(private val db: QingjiDatabase, private val cl
     ): SessionTurn = db.sessions.change(card.conversationId, clock) {
         val row = pending(card)
         val previous = state.activeTurn
-        if (previous!=null) require(previous.isV3 && previous.status=="waiting_user" && previous.lastError!=null &&
+        if (previous!=null) require(previous.usesCurrentProtocol && previous.status=="waiting_user" && previous.lastError!=null &&
             previous.captureId==null && state.proposals.values.none { it.turnId==previous.id } &&
             state.interactions.values.none { it.turnId==previous.id }) { "正在处理上一条消息，请稍后重试。" }
         val definition = QuestionDefinition.read(row.definition)
@@ -143,7 +151,7 @@ internal class QuestionRepository(private val db: QingjiDatabase, private val cl
         val now = clock.nowMillis()
         if (previous!=null) record(previous.copy(status="terminal",abortRequested=true,updateTime=now))
         val config = JSONObject(params).put("inputSeq", state.lastSeq + 1).put("autoEligible", false)
-        require(config.checkedProtocol() == 3)
+        require(config.checkedProtocol() == CURRENT_PROTOCOL)
         state.keepQuestionCandidates(owner,option,config)
         val id = insert(SessionTurn(conversationId = state.id, status = "running", model = model,
             endpoint = endpoint, params = config.toString(), checkpointSeq = state.lastSeq + 1,

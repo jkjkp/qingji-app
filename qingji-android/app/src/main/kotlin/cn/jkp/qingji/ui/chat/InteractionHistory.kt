@@ -7,7 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import cn.jkp.qingji.data.conversation.session.SessionInteraction
-import cn.jkp.qingji.data.conversation.isV3Question
+import cn.jkp.qingji.data.conversation.isInlineQuestion
 import cn.jkp.qingji.data.conversation.session.SessionMessage
 import cn.jkp.qingji.domain.interaction.InteractionAction
 import cn.jkp.qingji.domain.interaction.InteractionType
@@ -21,7 +21,7 @@ private fun SessionInteraction.answer(): String? = runCatching {
     val data = JSONObject(response ?: return null)
     val raw = data.optString("text")
     when {
-        isV3Question -> if (decisionStatus == "answered") raw else ""
+        isInlineQuestion -> if (decisionStatus == "answered") raw else ""
         !data.isNull("answer") -> data.getString("answer")
         data.optString("source") != "button" -> raw
         type == InteractionType.Choice -> raw.removePrefix("选择：")
@@ -57,7 +57,7 @@ internal fun SessionMessage.buttonText(card: SessionInteraction?): String? {
 @Composable
 internal fun ResolvedAnswer(row: SessionInteraction, options: List<LocalWidget.Option>) {
     val answer = row.answer()
-    val versioned = row.isV3Question
+    val versioned = row.isInlineQuestion
     val selectedId = if (!versioned) null else runCatching {
         JSONObject(row.response ?: "{}").takeIf {
             it.optString("type") == "option_selected" && it.optLong("interaction_id") == row.id &&
@@ -78,7 +78,7 @@ internal fun ResolvedAnswer(row: SessionInteraction, options: List<LocalWidget.O
                 }
             }
         }
-        Text(listOfNotNull(statusLabel(row), answer).joinToString(" · "),
+        Text(listOfNotNull(statusLabel(row), answer.takeIf { selectedId==null }).joinToString(" · "),
             style = MaterialTheme.typography.metadata, color = colors.onSurfaceVariant)
     }
 }

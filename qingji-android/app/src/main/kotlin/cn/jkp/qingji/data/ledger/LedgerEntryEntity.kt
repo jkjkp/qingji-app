@@ -19,4 +19,5 @@ data class LedgerEntryEntity(
     @ColumnInfo(name = "create_time") val createTime: Long,
     @ColumnInfo(name = "update_time") val updateTime: Long,
     val title: String? = null,
+    @ColumnInfo(name = "fx_snapshot") val fxSnapshot: String? = null,
 )

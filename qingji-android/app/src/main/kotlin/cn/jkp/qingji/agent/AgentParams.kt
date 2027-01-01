@@ -1,5 +1,6 @@
 package cn.jkp.qingji.agent
 
+import cn.jkp.qingji.domain.interaction.CURRENT_PROTOCOL
 import org.json.JSONObject
 
 /**
@@ -10,6 +11,6 @@ internal fun agentTurnParams(provider: String, maxContext: Long?, toolSupport: S
     .put("provider", provider)
     .put("max", maxContext ?: 65536L)
     .put("support", toolSupport)
-    .put("draftProtocol", 3)
+    .put("draftProtocol", CURRENT_PROTOCOL)
     .put("structured", true)
     .toString()

@@ -2,6 +2,7 @@ package cn.jkp.qingji.data.conversation
 
 import cn.jkp.qingji.data.conversation.session.SessionInteraction
 import cn.jkp.qingji.data.conversation.session.SessionMessage
+import cn.jkp.qingji.data.conversation.session.SessionTurn
 import cn.jkp.qingji.data.conversation.session.SessionTransaction
 import cn.jkp.qingji.domain.interaction.replyText
 import org.json.JSONObject
@@ -27,3 +28,16 @@ internal fun SessionTransaction.localNote(turnId: Long?, now: Long, text: String
 
 internal fun pauseReason(reason: String) =
     if (reason.startsWith("已处理 ") && reason.contains("步")) "处理已暂停，继续后将从上一条结果恢复。" else reason
+
+internal suspend fun TurnRepository.endPaused(tx: SessionTransaction, turn: SessionTurn): SessionTurn {
+    // 只有用户主动关联的卡片才可以随停止回执展示，不能按最后一张卡猜测。
+    val card = turn.params?.let { tx.state.referencedInteraction(it) }
+    val text = when {
+        card!=null -> "本次处理已结束，关联的内容仍待确认。"
+        tx.state.pendingDrafts().isNotEmpty() -> "本次处理已结束。原有待确认内容仍保留，未提交。"
+        else -> "本次处理已结束，已保存的记录保留。"
+    }
+    val note = JSONObject().put("role","assistant").put("content",text)
+    if (card!=null) note.put("reviewEntry","link")
+    return checkpointIn(tx,turn,"terminal",listOf(note),abort=true,replyTo=card)
+}

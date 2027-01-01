@@ -12,20 +12,21 @@ import org.json.JSONObject
 internal fun Exception.invalidProposal() = this is IllegalArgumentException || this is JSONException ||
     this is java.time.DateTimeException || this is IndexOutOfBoundsException
 
-/** 同一次准备只读同一会话快照。V3 只验证结构化来源和参数，旧协议只用于恢复旧回合。 */
+/** 同一次准备只读同一会话快照。当前协议只验证结构化来源和参数，旧协议只用于恢复旧回合。 */
 internal class DraftPreparation(
     private val records: BusinessRecords, private val state: SessionState, private val turn: SessionTurn, private val now: Long,
 ) {
-    val protocol = JSONObject(turn.params ?: "{}").checkedProtocol()
-    val v3 = protocol==3
-    val original = state.proposalInput(turn,v3)
+    var questionId: Long? = null
+    init { require(turn.usesCurrentProtocol) { "历史请求须先核实原始输入。" } }
+    val original = requireNotNull(state.proposalInput(turn)) { "缺少请求原话。" }
 
     suspend fun prepare(
         call: ToolCallInput, args: JSONObject, index: Int, group: String, seen: MutableSet<String>,
-        period: String? = null, expected: JSONObject? = null, review: JSONObject? = null,
-        candidates: Map<Long,JSONObject> = emptyMap(), origins: Map<String,String> = emptyMap(),
+        review: JSONObject? = null,
+        candidates: Map<Long,JSONObject> = emptyMap(),
     ): SessionProposal {
-        val evidence = if (v3) DraftEvidence(state,turn,requireNotNull(original),call,args,review!=null) else null
+        val sourceFacts = args.optJSONObject("fieldOrigins")
+        val evidence = DraftEvidence(state,turn,original,call,args,review!=null)
         val kind = if (call.name == "complete_task") "task" else args.optString("kind",call.name.removePrefix("propose_"))
         val labelAction = if (call.name == "propose_label") args.getString("action") else ""
         val request = UUID.randomUUID().toString()
@@ -34,11 +35,10 @@ internal class DraftPreparation(
             args.has("id") -> args.getLong("id")
             else -> null
         }
-        val identity = if (v3 && id!=null) "$kind:$id" else call.name + args.toString()
+        val identity = if (id!=null) "$kind:$id" else call.name + args.toString()
         require(seen.add(identity))
         val before = id?.let { records.snapshot(kind,it) } ?: JSONObject()
-        evidence?.checkTarget(records,kind,id,before)
-        if (expected != null) require(expected.toString() == before.toString())
+        evidence.checkTarget(records,kind,id,before)
         if (review != null) {
             require(kind=="entry" && call.name=="propose_edit" && args.length()==3 && args.has("title"))
             val item = requireNotNull(candidates[id])
@@ -53,16 +53,20 @@ internal class DraftPreparation(
         val after = if (postpone) records.planPostpone(before, args)
             else if (call.name == "propose_label") labelAfter(kind, labelAction, args)
             else JSONObject(before.toString()).also { args.keys().forEach { key -> it.put(key,args.get(key)) } }
-        evidence?.checkFields(kind,after)
+        evidence.checkFields(kind,after)
         val keys = args.keys().asSequence().toSet()
-        val sources = if ((call.name=="propose_edit" || v3 && call.name=="propose_task") && kind=="task" && !postpone)
-            after.prepareTaskEdit(before,keys,origins) else origins
+        if (kind == "entry" && call.name != "propose_delete" &&
+            (id == null || keys.any { it in cn.jkp.qingji.domain.ledger.fxInputs || it == "amount" })) {
+            val text = state.moneyEvidence(turn,sourceFacts,questionId)
+            checkMoneySource(after,keys,text)
+        }
+        if ((call.name=="propose_edit" || call.name=="propose_task") && kind=="task" && !postpone)
+            after.prepareTaskEdit(before,keys,emptyMap())
         if (call.name != "propose_delete" && call.name != "propose_label") records.normalize(kind,after,id?.let { before },keys)
         // 新建待办只有固定提醒、没有起止时，提醒时刻即待办时间；已有记录与确认前复核不改写。
         if (call.name == "propose_task" && kind == "task" && id == null) after.adoptReminderDeadline()
         var slotBefore: JSONObject? = null
         if (call.name == "complete_task") {
-            if (!v3) require(explicitCompletion(original?.content.orEmpty(),before,after))
             require(records.uniqueTaskTitle(before)) { "有重名待办，请核实具体记录。" }
             val undone = after.optBoolean("undone")
             val rule = before.optString("repeatRule").takeIf { it.isNotBlank() }
@@ -73,7 +77,7 @@ internal class DraftPreparation(
                 val slot = after.getString("slot")
                 require(slot in rule.slots(java.time.LocalDate.parse(slot.take(10))))
                 val current = records.occurrence(requireNotNull(id), slot)
-                if (v3) slotBefore = current.json()
+                slotBefore = current.json()
                 require(undone==current.marked)
             } else {
                 require(!undone)
@@ -81,15 +85,11 @@ internal class DraftPreparation(
         }
         val payload = JSONObject().put("before",before).put("after",after).put("index",index+1)
         slotBefore?.let { payload.put("slotBefore",it) }
-        if (evidence!=null) evidence.attach(payload,id)
-        else if (protocol==2) payload.seedOrigins(args,original,sources)
+        evidence.attach(payload,id)
         if (review != null) payload.put("titleReview",review)
-        if (expected != null) payload.put("localEdit",true)
-        if (period != null && kind == "task" && !v3) payload.put("period", period)
         if (postpone) payload.put("postpone", true)
         if (call.name == "propose_label") {
             payload.put("action",labelAction).put("usage",id?.let { records.labelUsage(kind,it) } ?: 0)
-            if (!v3) payload.put("explicit",args.optBoolean("explicit"))
         }
         return SessionProposal(conversationId=turn.conversationId,turnId=turn.id,requestId=request,
             tool=call.name,targetType=kind,targetId=id,payload=payload.toString(),status="placed",

@@ -1,5 +1,6 @@
 package cn.jkp.qingji.ui.chat
 
+import cn.jkp.qingji.data.conversation.context
 import android.os.Debug
 import android.os.SystemClock
 import androidx.activity.ComponentActivity

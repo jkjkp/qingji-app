@@ -5,15 +5,6 @@ import org.json.JSONObject
 import cn.jkp.qingji.domain.interaction.taskReminders
 import cn.jkp.qingji.domain.interaction.reviewText
 
-private val historyTag = Regex("""【历史(?:回复|请求)[^】]*】""")
-private val claim = Regex(
-    """(?:已(?:经)?|成功|刚刚|刚才|帮你|为你|给你|现在就|这就|马上).{0,32}(?:设为|设置|设成|设好|保存|添加|加到|新建|创建|修改|改为|改成|记账|记下|记了|记一笔|记入|写入|删除|开启|打开|关闭|更新|撤销|安排|提交|完成了)|""" +
-        """(?:设|保存|加|建|改|记|删|更新|打开|安排|写入|撤销|完成)(?:好了?|成功|完毕|上了)|到时.{0,6}提醒|会提醒你|搞定|已办妥|已处理|已记一笔|已记好|已加上|已设在|提醒已开|提醒已关|安排妥当|(?:saved|updated|scheduled|created|deleted)\b""",
-    RegexOption.IGNORE_CASE,
-)
-internal val writeIntent = Regex("""^(?:请|帮我|给我|麻烦|把)*(?:设置|设为|新增|添加|记一笔|记下|记个|改成|改为|删除|修改|创建|提醒我|新建|保存|完成待办)|(?:帮我|请你).{0,8}(?:提醒|记账|保存|添加)|\d+点.*提醒""")
-internal val compound = Regex("顺便|同时|再查|再看|再帮|并查|然后|以及|另外|统计|多少|查询|列出|看看|对比|分析|还要")
-
 internal fun assistant(text: String) = JSONObject().put("role","assistant").put("content",text)
 
 internal fun describeRecord(kind: String?, saved: JSONObject): String = when (kind) {
@@ -31,7 +22,9 @@ internal fun describeRecord(kind: String?, saved: JSONObject): String = when (ki
         if (saved.has("completed")) add("已完成")
     }.joinToString("，")
     "entry" -> listOf(saved.optString("title"), saved.optString("category"), if (saved.optBoolean("refund")) "退款" else
-        if (saved.optString("type")=="income") "收入" else "支出", saved.optString("amount")+" 元", saved.optString("note"))
+        if (saved.optString("type")=="income") "收入" else "支出", saved.optString("amount")+" 元",
+        cn.jkp.qingji.domain.ledger.ForeignMoney.from(saved)?.let { "（原价 ${it.originalText}）" }.orEmpty(),
+        saved.optString("note"))
         .filter { it.isNotBlank() }.let { parts ->
             if (saved.optString("title").isNotBlank() && saved.optString("title")==saved.optString("note"))
                 parts.dropLast(1) else parts
@@ -47,12 +40,6 @@ internal fun JSONObject.link(row: SessionProposal) = apply {
         put("recordType",row.targetType)
         put("recordLink",row.targetId)
     }
-}
-
-internal fun SessionProposal.hasReminder(): Boolean {
-    if (status!="done" || targetType!="task" || tool=="propose_delete") return false
-    val saved = JSONObject(payload).optJSONObject("saved") ?: return false
-    return saved.taskReminders().items.isNotEmpty()
 }
 
 internal typealias DeliveryCheck = suspend (Long, JSONObject) -> String
@@ -104,20 +91,4 @@ internal suspend fun receipt(rows: List<SessionProposal>, delivery: DeliveryChec
         rows.singleOrNull()?.takeIf { it.status=="done" }?.let { link(it) }
         if (feedback.isNotBlank()) put("delivery",feedback)
     }
-}
-
-internal suspend fun checkedAnswer(input: String, answer: String, rows: List<SessionProposal>, attempted: Boolean,
-    delivery: DeliveryCheck, evidence: ReadEvidence, structured: Boolean=false): JSONObject? {
-    val clean = answer.replace(historyTag,"").trim()
-    val suspicious = claim.containsMatchIn(clean.replace(Regex("""[\s*_\x60]+"""),""))
-    if (rows.isNotEmpty()) {
-        if (compound.containsMatchIn(input) && rows.none { it.hasReminder() } && !suspicious && clean.isNotBlank() && clean==answer.trim()) return evidence.check(input,clean,structured)
-        return receipt(rows,delivery)
-    }
-    if (suspicious || attempted || (writeIntent.containsMatchIn(input) && !compound.containsMatchIn(input) &&
-            !clean.endsWith("？") && !clean.endsWith("?") && !clean.startsWith("{"))) {
-        return assistant("这次没有保存任何更改。请说明要调整的记录和内容。")
-    }
-    evidence.check(input,clean,structured)?.let { return it }
-    return if (historyTag.containsMatchIn(answer)) assistant(clean.ifBlank { "请再说一下具体需求。" }) else null
 }

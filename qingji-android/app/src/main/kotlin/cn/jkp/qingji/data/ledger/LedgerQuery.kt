@@ -1,6 +1,7 @@
 package cn.jkp.qingji.data.ledger
 
 import androidx.sqlite.db.SimpleSQLiteQuery
+import cn.jkp.qingji.domain.ledger.TrendSample
 import java.security.MessageDigest
 
 /** 空时间范围只由调用方明确选择全部历史时使用。 */
@@ -21,7 +22,7 @@ data class LedgerCounts(val count: Long, val missing: Long, val expense: Long, v
 data class LedgerMatch(@androidx.room.Embedded val entry: LedgerEntryEntity, val category: String)
 internal data class LedgerRead(
     val totals: LedgerCounts, val version: String, val items: List<LedgerMatch>,
-    val next: String?, val points: List<CategoryAmount>,
+    val next: String?, val points: List<CategoryAmount>, val samples: List<TrendSample>,
 )
 
 // 与 Kotlin Char.isWhitespace 一致，覆盖旧数据中的制表符、不换行空格和全角空格。
@@ -69,10 +70,14 @@ internal fun LedgerDao.readLedger(q: LedgerQuery, handle: String?, limit: Int): 
     val audit = q.mode == "title_audit"
     val count = if (audit) totals.missing else totals.count
     val start = "$version:first"
-    if (handle == null && !audit && q.mode!="overview" && count > limit) {
-        return LedgerRead(totals,version,emptyList(),start, queryPoints(q,where,args))
-    }
+    // 图表与汇总使用同一事务和筛选条件，不受明细分页影响。
     val points = queryPoints(q,where,args)
+    val samples = if (q.mode == "trend" || q.mode == "balance") readTrendSamples(statement(
+        "SELECT e.occurred_time AS occurredTime, e.entry_type='income' AS income, e.amount_fen AS amountFen $where"
+    )) else emptyList()
+    if (handle == null && !audit && q.mode!="overview" && count > limit) {
+        return LedgerRead(totals,version,emptyList(),start,points,samples)
+    }
     val sort = if (q.byAmount) "e.amount_fen" else "e.occurred_time"
     val sql = buildString {
         append("SELECT e.*,c.name AS category $where")
@@ -92,15 +97,12 @@ internal fun LedgerDao.readLedger(q: LedgerQuery, handle: String?, limit: Int): 
     val next = if (page.size <= limit) null else page[limit - 1].entry.run {
         "$version:${if (q.byAmount) amountFen else occurredTime}:$id"
     }
-    return LedgerRead(totals,version,page.take(limit),next,points)
+    return LedgerRead(totals,version,page.take(limit),next,points,samples)
 }
 
 private fun LedgerDao.queryPoints(q: LedgerQuery, where: String, args: List<Any>): List<CategoryAmount> {
     val sql = when (q.mode) {
-        "trend" -> """SELECT 0 AS id, strftime('%Y-%m-%d',e.occurred_time/1000,'unixepoch','localtime') AS name,
-            sum(CASE WHEN e.entry_type='expense' THEN e.amount_fen ELSE 0 END) AS amount
-            $where GROUP BY 2 ORDER BY 2"""
-        "category_share" -> """SELECT c.id AS id,c.name AS name,
+        "category_rank", "category_share" -> """SELECT c.id AS id,c.name AS name,
             sum(CASE WHEN e.entry_type='expense' THEN e.amount_fen ELSE -e.amount_fen END) AS amount
             $where AND (e.entry_type='expense' OR e.is_refund=1) GROUP BY c.id ORDER BY amount DESC,c.id"""
         else -> return emptyList()

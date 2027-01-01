@@ -1,6 +1,7 @@
 package cn.jkp.qingji.ui.chat
 
 import android.app.AlarmManager
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,27 +56,29 @@ internal fun ReminderAnswer(block: ChatBlock.Text, receipt: ReminderReceipt, lin
         }
     }
     Answer(block.text.removeSuffix(receipt.original)+status.text, block.legacyWidgets) { actions.send(it) }
-    Row {
-        TextButton(onClick={ actions.open(link.kind,link.id) }) { Text(link.label) }
-        status.action?.let { action ->
-            TextButton(enabled=!syncing,onClick={
-                when (action) {
-                    ReminderAction.Notify -> launchNotificationSettings(context) { context.startActivity(it) }
-                    ReminderAction.Channel -> launchChannelSettings(context) { context.startActivity(it) }
-                    ReminderAction.Exact -> launchExactAlarmSettings(context,context.getSystemService(AlarmManager::class.java)) {
-                        context.startActivity(it)
+    DisableSelection {
+        Row {
+            TextButton(onClick={ actions.open(link.kind,link.id) }) { Text(link.label) }
+            status.action?.let { action ->
+                TextButton(enabled=!syncing,onClick={
+                    when (action) {
+                        ReminderAction.Notify -> launchNotificationSettings(context) { context.startActivity(it) }
+                        ReminderAction.Channel -> launchChannelSettings(context) { context.startActivity(it) }
+                        ReminderAction.Exact -> launchExactAlarmSettings(context,context.getSystemService(AlarmManager::class.java)) {
+                            context.startActivity(it)
+                        }
+                        ReminderAction.Retry -> scope.launch {
+                            syncing = true
+                            try {
+                                withContext(Dispatchers.IO) { Reminders.sync(context.applicationContext) }
+                                refresh()
+                            } catch (e: CancellationException) { throw e }
+                            catch (_: Exception) { status = DeliveryReport("排期失败，请重试。",ReminderAction.Retry) }
+                            finally { syncing = false }
+                        }
                     }
-                    ReminderAction.Retry -> scope.launch {
-                        syncing = true
-                        try {
-                            withContext(Dispatchers.IO) { Reminders.sync(context.applicationContext) }
-                            refresh()
-                        } catch (e: CancellationException) { throw e }
-                        catch (_: Exception) { status = DeliveryReport("排期失败，请重试。",ReminderAction.Retry) }
-                        finally { syncing = false }
-                    }
-                }
-            }) { Text(if (syncing) "正在排期" else action.label) }
+                }) { Text(if (syncing) "正在排期" else action.label) }
+            }
         }
     }
 }

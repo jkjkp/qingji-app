@@ -7,7 +7,7 @@ import org.json.JSONObject
 internal suspend fun PendingDraft.convertNewRecord(
     row: SessionProposal, destination: String, records: BusinessRecords, now: Long,
 ): SessionProposal {
-    require(rows.singleOrNull()==row && row.targetId==null && row.status=="placed" && turn.isV3)
+    require(rows.singleOrNull()==row && row.targetId==null && row.status=="placed" && turn.usesCurrentProtocol)
     val payload = JSONObject(row.payload)
     val old = payload.getJSONObject("after")
     val next = when (row.tool to destination) {

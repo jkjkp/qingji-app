@@ -1,5 +1,6 @@
 package cn.jkp.qingji.ui.chat
 
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -85,7 +86,9 @@ private fun Blocks(
 ) {
     val blocks = message.modelBlocks()
     if (blocks.isNotEmpty()) {
-        StructuredMessageView(blocks, catalog = catalog, onOpen = onOpen, onPrompt = onPrompt, valueText = valueText)
+        SelectionContainer {
+            StructuredMessageView(blocks, catalog = catalog, onOpen = onOpen, onPrompt = onPrompt, valueText = valueText)
+        }
     }
 }
 

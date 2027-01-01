@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import cn.jkp.qingji.ui.components.QingjiIconButton
-import cn.jkp.qingji.agent.TurnCoordinator
 import cn.jkp.qingji.ui.designsystem.locals.QingjiDesign
 import cn.jkp.qingji.ui.theme.SecondaryActionWeight
 
@@ -160,10 +159,4 @@ private fun ReferenceBar(label: String, valid: Boolean, remove: () -> Unit) {
         QingjiIconButton(ActionIcon.Close, "移除引用",
             modifier = Modifier.keyboardTap(KeyboardTap.KeepAndExecute), onClick = remove)
     }
-}
-
-@Composable
-internal fun StreamingTurnFooter(active: Boolean, coordinator: TurnCoordinator) {
-    val partial by coordinator.partial.collectAsState()
-    Text(if (active) partial.ifBlank { "处理中…" } else "处理中…")
 }

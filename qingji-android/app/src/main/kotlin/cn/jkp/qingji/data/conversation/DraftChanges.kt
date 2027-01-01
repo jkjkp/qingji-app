@@ -1,5 +1,6 @@
 package cn.jkp.qingji.data.conversation
 
+import cn.jkp.qingji.domain.interaction.CURRENT_PROTOCOL
 import cn.jkp.qingji.data.conversation.session.SessionInteraction
 import cn.jkp.qingji.data.conversation.session.SessionMessage
 import cn.jkp.qingji.data.conversation.session.SessionProposal
@@ -14,29 +15,12 @@ private val names = mapOf(
     "title" to "标题", "note" to "备注", "startDate" to "开始日期", "startTime" to "开始时间",
     "dueDate" to "截止日期", "dueTime" to "截止时间", "startReminder" to "开始提醒", "dueReminder" to "截止提醒",
     "reminderPlan" to "提醒", "repeatRule" to "重复规则", "content" to "内容", "tags" to "标签", "category" to "类别",
+    "currency" to "币种", "originalAmount" to "原币金额", "actualCny" to "实际扣款", "exchangeRate" to "汇率",
     "amount" to "金额", "occurred" to "发生时间", "name" to "名称", "type" to "收支", "refund" to "退款",
 )
 internal fun draftLabel(key: String) = names[key] ?: "原值"
 
 private fun origin(source: String, messageId: Long?) = JSONObject().put("source", source).put("messageId",messageId)
-
-internal fun JSONObject.seedOrigins(args: JSONObject, input: SessionMessage?, origins: Map<String,String>) {
-    val after = getJSONObject("after")
-    val before = getJSONObject("before")
-    val facts = JSONObject()
-    for (key in names.keys) {
-        if (!after.has(key)) continue
-        val text = after.optString(key)
-        val source = origins[key] ?: when {
-            !args.has(key) && before.has(key) -> "context"
-            !args.has(key) && (key.endsWith("Reminder") || key=="reminderPlan") -> "default"
-            text.isNotBlank() && input?.content?.contains(text)==true -> "user"
-            else -> "model"
-        }
-        facts.put(key,origin(source,input?.id))
-    }
-    put("fieldOrigins",facts).put("sourceMessageId",input?.id)
-}
 
 internal fun JSONObject.trackChanges(
     old: JSONObject, fields: Map<String,String>, source: String, sourceMessageId: Long?,
@@ -64,6 +48,7 @@ internal fun JSONObject.trackChanges(
         require(from != "manual" || source == "manual") { "手动修改需要在卡片中操作。" }
         val prior = facts.optJSONObject(key)?.optString("source")
         val cascade = !explicit && when {
+            key in setOf("actualCny","exchangeRate","amount") && next.has("currency") -> source == "manual"
             key.endsWith("Reminder") && "reminderPlan" in fields -> source in setOf("user","manual")
             key=="reminderPlan" -> source=="manual" || source=="user" &&
                 fields.keys.any { it.endsWith("Date") || it.endsWith("Reminder") }
@@ -93,6 +78,7 @@ internal fun JSONObject.trackChanges(
         changes += draftLabel(key) + value
     }
     put("fieldOrigins",facts)
+    if (next.optBoolean("fxPending")) return "暂未查到汇率，请在原卡重试或手动填写。"
     if (changes.isEmpty()) return "内容未变，和之前一样。"
     val suffix = if (changes.size>4) "等 ${changes.size} 项" else ""
     return changes.take(4).joinToString("，") + suffix + "。确认后才会保存。"
@@ -132,7 +118,7 @@ internal fun JSONObject.reviewSnapshot(row: SessionProposal): JSONObject {
     val display = proposalDisplay(row.payload,row.tool,row.targetType)
     val payload = JSONObject(row.payload)
     if (row.tool == "complete_task") put("action", payload.proposalAction(row.tool))
-    if (payload.opt("draftProtocol")==3)
+    if (payload.opt("draftProtocol")==CURRENT_PROTOCOL)
         put("reviewFields",org.json.JSONArray(display.fields.map { it.json() }))
     return put("summary", display.summary)
 }

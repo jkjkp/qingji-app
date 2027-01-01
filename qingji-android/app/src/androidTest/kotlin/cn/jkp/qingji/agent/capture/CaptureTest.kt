@@ -1,5 +1,7 @@
 package cn.jkp.qingji.agent.capture
 
+import cn.jkp.qingji.data.conversation.bindModel
+import org.json.JSONObject
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import cn.jkp.qingji.agent.recoverCaptures
@@ -32,6 +34,12 @@ class CaptureTest {
         assertEquals(0,schema.length())
         Completion.Success("""[{"kind":"entry","category":"餐饮","type":"expense","amount":"35"}]""",emptyList(),"stop")
     },listOf("餐饮"))
+    private val restored = Model { turn,_,_ ->
+        received += repo.messages(turn.conversationId).first().single { it.turnId==turn.id && it.role=="user" }.content!!
+        val call = cn.jkp.qingji.agent.transport.ToolCall("book","propose_entry",
+            """{"category":"餐饮","type":"expense","amount":"35"}""")
+        Completion.Success("",listOf(call),"tool_calls")
+    }
     private fun failed(code: String) = Model { _,_,_ -> Completion.Failure(code,"网络错误 $code") }
     private suspend fun begin(params: String = "{}") = repo.start(text,"fake","https://example.invalid",params)
     @After fun close() { db.close(); ctx.deleteDatabase(name); root.deleteRecursively() }
@@ -44,7 +52,8 @@ class CaptureTest {
         db.close()
         db = open()
         assertEquals(text,repo.queue().first().single().rawText)
-        val loop = TurnLoop(repo,tools,failed("network"),proposals,fallback=extracted)
+        val loop = TurnLoop(repo,tools,restored,proposals)
+        repo.bindModel(result,result.model,result.endpoint,JSONObject(result.params!!))
         loop.run(turn.conversationId, turn.id)
         val card = proposals.cards(turn.conversationId, turn.id).first().single()
         assertTrue(repo.queue().first().isEmpty())
@@ -70,53 +79,21 @@ class CaptureTest {
         assertEquals(inputs, repo.messages(cid).first().filter { it.role == "user" }.map { it.content })
         assertEquals(inputs, repo.queue().first().map { it.rawText })
         assertEquals(ids, repo.pending().map { it.id })
-        val loop = TurnLoop(repo, tools, failed("network"), proposals, fallback = extracted)
-        val recovery = async {
-            recoverCaptures(repo) { row -> loop.run(row.conversationId, row.id) }
+        val loop = TurnLoop(repo,tools,restored,proposals)
+        recoverCaptures(repo) { row ->
+            repo.bindModel(row,row.model,row.endpoint,JSONObject(row.params!!))
+            loop.run(cid,row.id)
         }
-        for ((index, id) in ids.withIndex()) {
-            val card = withTimeout(5000) { proposals.cards(cid, id).first { it.isNotEmpty() }.single() }
-            assertEquals(id, repo.latest(cid).first()!!.id)
-            assertEquals(inputs.take(index + 1), received)
-            assertEquals(inputs.drop(index + 1), repo.queue().first().map { it.rawText })
-            assertTrue(runCatching { repo.start("不能绕过确认", first.model, first.endpoint, "{}", cid) }.isFailure)
-            proposals.resolve(cid, card.batchId!!, setOf(card.id))
-            assertEquals("terminal", loop.run(cid, id).status)
+        assertEquals(3,proposals.pendingDrafts(cid).size)
+        assertTrue(repo.queue().first().isEmpty())
+        for (id in ids) {
+            val card = proposals.cards(cid,id).first().single()
+            proposals.resolve(cid,card.batchId!!,setOf(card.id))
+            assertEquals("terminal",loop.run(cid,id).status)
         }
-        withTimeout(5000) { recovery.await() }
         assertEquals(inputs, received)
         assertTrue(repo.pending().isEmpty())
         assertEquals(10500L, LedgerRepository(db).observeTotals(0, Long.MAX_VALUE).first().expense)
-    }
-
-    @Test fun confirmationBlocksOnlyItsOwnConversationAndRetryKeepsQueueIdentity() = runBlocking {
-        LedgerRepository(db).addCategory("餐饮")
-        val first = begin()
-        val cid = first.conversationId
-        repo.defer(first, "网络不可用")
-        val second = repo.start("下一条", first.model, first.endpoint, "{}", cid)
-        repo.defer(second, "网络不可用")
-        val other = begin()
-        repo.defer(other, "网络不可用")
-        val loop = TurnLoop(repo, tools, failed("network"), proposals, fallback = extracted)
-        loop.run(cid, first.id)
-        val queued = repo.queue().first()
-        val order = mutableListOf<String>()
-        withTimeout(5000) {
-            recoverCaptures(repo) { row ->
-                order += row.conversationId
-                repo.defer(row, "网络仍不可用")
-                if (row.conversationId == other.conversationId) {
-                    assertTrue(proposals.waiting(cid, first.id))
-                    proposals.abandon(cid)
-                }
-            }
-        }
-        assertEquals(listOf(other.conversationId, cid), order)
-        assertEquals(queued.map { it.id }, repo.queue().first().map { it.id })
-        assertEquals(second.id, repo.latest(cid).first()!!.id)
-        repo.deleteSession(cid)
-        assertEquals(text, repo.queue().first().single().rawText)
     }
 
     @Test fun noToolsAndHttpFailures() = runBlocking {

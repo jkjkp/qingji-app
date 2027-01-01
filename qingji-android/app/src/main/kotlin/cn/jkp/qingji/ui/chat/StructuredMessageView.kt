@@ -1,8 +1,8 @@
 package cn.jkp.qingji.ui.chat
 
 
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -31,49 +31,47 @@ internal fun StructuredMessageView(
     onPrompt: ((String) -> Unit)? = null,
     valueText: (String) -> String? = { null },
 ) {
-    SelectionContainer {
-        Column(
-            modifier.fillMaxWidth().testTag("structured-message"),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            var index = 0
-            var previousData = false
-            while (index < blocks.size) {
-                val block = blocks[index]
-                val next = blocks.getOrNull(index + 1)
-                val chart = (block as? ModelBlock.Chart) ?: (next as? ModelBlock.Chart)
-                val table = (block as? ModelBlock.ViewTable) ?: (next as? ModelBlock.ViewTable)
-                val paired = chart?.let { catalog?.views?.get(it.source) }
-                if (chart != null && table != null && chart.source == table.source && paired != null &&
-                    chartPoints(paired, chart.style) != null && tableView(paired, table.columns) != null
-                ) {
-                    ChartBlock(paired, chart.style, table.columns)
-                    index += 2
-                    previousData = true
-                } else if (block is ModelBlock.Metric) {
-                    // 连续的指标合并成一条三列指标带，避免三个大数字各占一段高度。
-                    val views = mutableListOf<CatalogView>()
-                    while (index < blocks.size && blocks[index] is ModelBlock.Metric) {
-                        catalog?.views?.get((blocks[index] as ModelBlock.Metric).source)?.let(views::add)
-                        index++
-                    }
-                    if (views.isNotEmpty()) {
-                        MetricStrip(views, if (previousData) 0.dp else PROSE_TO_CARD_GAP)
-                        previousData = true
-                    }
-                } else {
-                    val data = block.isDataBlock()
-                    val gap = if (data && !previousData) PROSE_TO_CARD_GAP else 0.dp
-                    if (gap > 0.dp) {
-                        Column(Modifier.padding(top = gap)) {
-                            StructuredBlock(block, catalog, onOpen, onPrompt, valueText)
-                        }
-                    } else {
-                        StructuredBlock(block, catalog, onOpen, onPrompt, valueText)
-                    }
-                    previousData = data
+    Column(
+        modifier.fillMaxWidth().testTag("structured-message"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        var index = 0
+        var previousData = false
+        while (index < blocks.size) {
+            val block = blocks[index]
+            val next = blocks.getOrNull(index + 1)
+            val chart = (block as? ModelBlock.Chart) ?: (next as? ModelBlock.Chart)
+            val table = (block as? ModelBlock.ViewTable) ?: (next as? ModelBlock.ViewTable)
+            val paired = chart?.let { catalog?.views?.get(it.source) }
+            if (chart != null && table != null && chart.source == table.source && paired != null &&
+                chartPoints(paired, chart.style) != null && tableView(paired, table.columns) != null
+            ) {
+                ChartBlock(paired, chart.style, table.columns)
+                index += 2
+                previousData = true
+            } else if (block is ModelBlock.Metric) {
+                // 连续的指标合并成一条三列指标带，避免三个大数字各占一段高度。
+                val views = mutableListOf<CatalogView>()
+                while (index < blocks.size && blocks[index] is ModelBlock.Metric) {
+                    catalog?.views?.get((blocks[index] as ModelBlock.Metric).source)?.let(views::add)
                     index++
                 }
+                if (views.isNotEmpty()) {
+                    MetricStrip(views, if (previousData) 0.dp else PROSE_TO_CARD_GAP)
+                    previousData = true
+                }
+            } else {
+                val data = block.isDataBlock()
+                val gap = if (data && !previousData) PROSE_TO_CARD_GAP else 0.dp
+                if (gap > 0.dp) {
+                    Column(Modifier.padding(top = gap)) {
+                        StructuredBlock(block, catalog, onOpen, onPrompt, valueText)
+                    }
+                } else {
+                    StructuredBlock(block, catalog, onOpen, onPrompt, valueText)
+                }
+                previousData = data
+                index++
             }
         }
     }
@@ -112,6 +110,6 @@ private fun StructuredBlock(
         is ModelBlock.Chart -> view?.let { ChartBlock(it, block.style) }
         is ModelBlock.RecordList -> view?.let { RecordListBlock(it, onOpen) }
         is ModelBlock.Reference -> view?.let { ReferenceBlock(it, onOpen) }
-        is ModelBlock.Actions -> ActionsBlock(block, onPrompt)
+        is ModelBlock.Actions -> DisableSelection { ActionsBlock(block, onPrompt) }
     }
 }

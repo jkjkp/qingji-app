@@ -70,34 +70,6 @@ class InteractionRepository(private val db: QingjiDatabase, private val clock: T
         question.contains("类别") || question.contains("分类") || question.contains("哪一类")
 
     /** 校验并收敛选项：类别问题只留真实类别，过滤后不足两个返回 null。 */
-    suspend fun prepareOptions(question: String, labels: List<String>): List<String>? {
-        if (!aboutCategory(question)) return labels.takeIf { it.size >= 2 }
-        val names = runCatching {
-            db.ledgerCategories().observeAll().first().filterNot { it.isDeleted }.map { it.name }
-        }.getOrDefault(emptyList())
-        if (names.isEmpty()) return labels.takeIf { it.size >= 2 }
-        return labels.filter { it in names }.takeIf { it.size >= 2 }
-    }
-
-    /** 登记模型通过 ask_user 工具提出的问卡；toolCallId 用于回答后回填工具结果。 */
-    internal fun createAsk(tx: SessionTransaction, message: SessionMessage, toolCallId: String, question: String,
-                          options: List<String>): SessionInteraction {
-        val now = clock.nowMillis()
-        val definition = JSONObject().put("question", question).put("toolCallId", toolCallId)
-            .put("allowCustomInput", true)
-            .put("options", JSONArray(options.mapIndexed { index, label ->
-                JSONObject().put("id", "o$index").put("label", label)
-            }))
-        closeBlocking(tx, now)
-        val row = SessionInteraction(
-            conversationId = message.conversationId, turnId = message.turnId, messageId = message.id,
-            blockId = "w0", type = InteractionType.Choice, blocking = true,
-            decisionStatus = DecisionStatus.Pending, executionStatus = ExecutionStatus.None,
-            definition = definition.toString(), createdTime = now, updatedTime = now,
-        )
-        return row.copy(id = tx.insert(row))
-    }
-
     private suspend fun filteredCategories(options: List<LocalWidget.Option>): List<LocalWidget.Option> {
         val names = runCatching {
             db.ledgerCategories().observeAll().first().filterNot { it.isDeleted }.map { it.name }
@@ -170,7 +142,7 @@ class InteractionRepository(private val db: QingjiDatabase, private val clock: T
     internal suspend fun decideIn(tx: SessionTransaction, id: Long, action: String, selected: Set<Long>,
                                   revision: Int, answer: String?, source: String): SessionInteraction = with(tx) {
         val row = requireNotNull(state.interactions[id]) { "交互不存在" }
-        require(!row.isV3Question) { "请使用原问题的选项或直接发送消息。" }
+        require(!row.isInlineQuestion) { "请使用原问题的选项或直接发送消息。" }
         check(row.decisionStatus == DecisionStatus.Pending) { "该交互已处理" }
         require(row.revision == revision) { "提案已更新，请确认最新内容" }
         val proposals = row.batchId?.let { state.batch(it) }.orEmpty()
@@ -181,7 +153,7 @@ class InteractionRepository(private val db: QingjiDatabase, private val clock: T
             require(action == InteractionAction.Confirm || action == InteractionAction.Cancel)
             val draft = state.requireDraft(row, allowSuspended = action==InteractionAction.Cancel)
             val previous = state.activeTurn?.takeIf { it!=draft.turn }
-            if (previous!=null) require(draft.turn.isV3 && source=="button" && previous.isV3 &&
+            if (previous!=null) require(draft.turn.usesCurrentProtocol && source=="button" && previous.usesCurrentProtocol &&
                 previous.status=="waiting_user" && previous.lastError!=null && previous.captureId==null &&
                 state.proposals.values.none { it.turnId==previous.id } &&
                 state.interactions.values.none { it.turnId==previous.id }) { "正在处理上一条消息，请稍后重试。" }
@@ -207,9 +179,8 @@ class InteractionRepository(private val db: QingjiDatabase, private val clock: T
         }
         val now = clock.nowMillis()
         val key = UUID.randomUUID().toString()
-        // 确认/取消的结果由工具结果表达，不能再作为用户消息进入模型上下文；
-        // 工具式提问（ask_user）同样用工具结果表达答案，也只有遗留的正文问卡才需要普通用户消息。
-        val toolBacked = runCatching { JSONObject(row.definition).optString("toolCallId").isNotEmpty() }.getOrDefault(false)
+        // 只有原调用尚未闭合的历史问题需要追加工具结果。已经独立的问卡用回答消息开启新回合。
+        val toolBacked = row.hasOpenQuestionCall()
         val kind = if (row.type == InteractionType.Proposal || toolBacked) "interaction_response" else "message"
         val message = insert(SessionMessage(
             conversationId = row.conversationId, turnId = row.turnId, seq = state.lastSeq + 1,
@@ -244,16 +215,6 @@ class InteractionRepository(private val db: QingjiDatabase, private val clock: T
             else publishConfirmation(batch, now, JSONObject())
         }
         done
-    }
-
-    internal fun supersedePending(tx: SessionTransaction, keep: String, by: Long?) {
-        val now = clock.nowMillis()
-        tx.state.interactions.values.filter {
-            it.decisionStatus == DecisionStatus.Pending && it.blocking && it.batchId != null && it.batchId != keep
-        }.forEach { tx.record(it.copy(decisionStatus = DecisionStatus.Superseded, supersededBy = by, updatedTime = now)) }
-        tx.state.proposals.values.filter { it.status == "placed" && it.batchId != keep &&
-            tx.state.turns[it.turnId]?.detachedDraft != true }
-            .forEach { tx.record(it.copy(status = "superseded", updateTime = now)) }
     }
 
     suspend fun expire(cid: String, id: Long) = storage.change(cid, clock) {

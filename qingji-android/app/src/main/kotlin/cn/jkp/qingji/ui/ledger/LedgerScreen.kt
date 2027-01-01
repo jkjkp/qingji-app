@@ -100,6 +100,7 @@ fun LedgerScreen(
     var originalTime by rememberSaveable { mutableLongStateOf(0L) }
     var type by rememberSaveable { mutableStateOf("expense") }
     var refund by rememberSaveable { mutableStateOf(false) }
+    var fxSnapshot by rememberSaveable { mutableStateOf<String?>(null) }
     var amount by rememberSaveable { mutableStateOf("") }
     var categoryId by rememberSaveable { mutableLongStateOf(0) }
     var title by rememberSaveable { mutableStateOf("") }
@@ -111,6 +112,7 @@ fun LedgerScreen(
         val occurred = Instant.ofEpochMilli(entry?.occurredTime ?: SystemTimeProvider.nowMillis()).atZone(zone)
         editingId = entry?.id; originalTime = occurred.toInstant().toEpochMilli()
         type = entry?.entryType ?: "expense"; refund = entry?.isRefund ?: false
+        fxSnapshot = entry?.fxSnapshot
         amount = entry?.let { money(it.amountFen) }.orEmpty()
         categoryId = entry?.categoryId ?: categories.firstOrNull { !it.isDeleted }?.id ?: 0
         title = entry?.title.orEmpty()
@@ -145,7 +147,7 @@ fun LedgerScreen(
     val entryId = editingId
     if (editor && entryId != null && !missing) {
         LedgerDetailEditor(
-            original = LedgerInput(type, refund, amount, categoryId, note, originalTime, title),
+            original = LedgerInput(type, refund, amount, categoryId, note, originalTime, title, fxSnapshot),
             categories = categories,
             busy = state.busy,
             onClose = ::closeEditor,

@@ -1,5 +1,6 @@
 package cn.jkp.qingji.ui.chat
 
+import cn.jkp.qingji.domain.interaction.CURRENT_PROTOCOL
 import cn.jkp.qingji.data.conversation.session.SessionInteraction
 import cn.jkp.qingji.data.conversation.session.SessionMessage
 import org.json.JSONObject
@@ -90,7 +91,7 @@ internal fun List<ChatEntry>.forReading(rows: List<SessionMessage>): List<ChatEn
     }?.content else null
     if (status.isNotBlank() || retry!=null) result[result.lastIndex] = entry.copy(blocks=entry.blocks.map {
         if (it !is ChatBlock.Text) it else it.copy(retryInput=retry,
-            retryTurnId=last.turnId?.takeIf { item.optInt("draftProtocol")==3 },
+            retryTurnId=last.turnId?.takeIf { item.optInt("draftProtocol")==CURRENT_PROTOCOL },
             reminder=if (status.isNotBlank() && source>0 && it.link?.kind=="TODO")
                 ReminderReceipt(last.conversationId,source,status) else null)
     })

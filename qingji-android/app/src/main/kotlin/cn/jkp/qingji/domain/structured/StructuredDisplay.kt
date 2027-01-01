@@ -12,7 +12,10 @@ data class DisplayTable(val columns: List<DisplayColumn>, val rows: List<List<St
 
 data class DisplayMetric(val label: String, val valueText: String)
 
-data class DisplayPoint(val label: String, val value: Long, val text: String, val shareBp: Long? = null)
+data class DisplayPoint(
+    val label: String, val value: Long, val text: String, val shareBp: Long? = null,
+    val income: Long? = null,
+)
 
 fun formatFen(fen: Long): String {
     val plain = BigDecimal.valueOf(fen, 2).abs().toPlainString()
@@ -74,6 +77,12 @@ fun chartPoints(view: CatalogView, style: ChartStyle): List<DisplayPoint>? {
     val shareIndex = view.columns.indexOfFirst { view.formats[it] == "basis_points" }.takeIf { it >= 0 }
     val points = view.rows.map { row ->
         val label = row.filterIsInstance<CatalogCell.Text>().firstOrNull()?.text ?: return null
+        if (style == ChartStyle.Grouped) {
+            fun amount(key: String) = (row.getOrNull(view.columns.indexOf(key)) as? CatalogCell.Amount)?.fen
+            val expense = amount("expense") ?: return null
+            val income = amount("income") ?: return null
+            return@map DisplayPoint(label, expense, "支出 " + formatFen(expense) + "，收入 " + formatFen(income), income = income)
+        }
         val value = row.filterIsInstance<CatalogCell.Amount>().firstOrNull()?.fen ?: return null
         val share = shareIndex?.let { index -> (row.getOrNull(index) as? CatalogCell.Amount)?.fen }
         DisplayPoint(label, value, formatFen(value), share)

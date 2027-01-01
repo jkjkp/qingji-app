@@ -41,6 +41,8 @@ internal fun LedgerEditor(
     onCategory: (Long) -> Unit, onTitle: (String) -> Unit, onNote: (String) -> Unit, onDate: (String) -> Unit, onTime: (String) -> Unit,
     onSave: (LedgerInput) -> Unit, onInvalid: (String) -> Unit,
 ) {
+    var fxSnapshot by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val fx = remember(fxSnapshot) { fxSnapshot?.let { cn.jkp.qingji.domain.ledger.ForeignMoney.decode(it) } }
     val amountFocus = remember { FocusRequester() }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -58,7 +60,7 @@ internal fun LedgerEditor(
             }
         }
         OutlinedTextField(
-            value = amount, onValueChange = onAmount,
+            value = amount, onValueChange = onAmount, readOnly = fx != null,
             label = { Text("金额（元）") },
             prefix = {
                 Text("¥", style = MaterialTheme.typography.headlineSmall, fontSize = 17.sp, fontWeight = FontWeight.Normal)
@@ -70,6 +72,10 @@ internal fun LedgerEditor(
             enabled = !busy,
             shape = RoundedCornerShape(12.dp),
         )
+        ForeignAmount(fx, date, !busy) {
+            fxSnapshot = it?.json()?.toString()
+            onAmount(it?.let { value -> cn.jkp.qingji.domain.ledger.money(value.fen) }.orEmpty())
+        }
         LedgerSectionHead("类别", Modifier.padding(top = 0.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             categories.filter { !it.isDeleted || it.id == originalCategoryId }.forEach { category ->
@@ -114,11 +120,11 @@ internal fun LedgerEditor(
                 try {
                     val occurred = occurredTime(date, time, ZoneId.systemDefault())
                     focus.clearFocus()
-                    onSave(LedgerInput(type, refund, amount, categoryId, note, occurred, title))
+                    onSave(LedgerInput(type, refund, amount, categoryId, note, occurred, title, fxSnapshot))
                 } catch (_: java.time.DateTimeException) { onInvalid("发生时间无效") }
                 catch (e: IllegalArgumentException) { onInvalid(e.message ?: "输入无效") }
             },
-            enabled = !busy,
+            enabled = !busy && (fx?.automatic != true || fx.requested.toString() == date),
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).keyboardTap(KeyboardTap.KeepAndExecute),
             shape = RoundedCornerShape(50),
         ) { Text(if (busy) "正在保存…" else "保存账目") }

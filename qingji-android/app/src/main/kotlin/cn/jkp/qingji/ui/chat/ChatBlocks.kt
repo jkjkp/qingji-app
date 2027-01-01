@@ -3,6 +3,8 @@ package cn.jkp.qingji.ui.chat
 import cn.jkp.qingji.ui.components.dismissKeyboardOutside
 import cn.jkp.qingji.ui.components.ActionIcon
 import cn.jkp.qingji.ui.components.QingjiIcon
+import androidx.compose.foundation.text.selection.DisableSelection
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -67,11 +69,21 @@ internal fun ChatMessageItem(
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.065f),
                 contentColor = MaterialTheme.colorScheme.onBackground,
             ) {
-                Text(message.content.orEmpty(), modifier = Modifier.testTag("chat-user-message").padding(horizontal = 16.dp, vertical = 11.dp))
+                SelectionContainer {
+                    Text(message.content.orEmpty(), modifier = Modifier.testTag("chat-user-message").padding(horizontal = 16.dp, vertical = 11.dp))
+                }
             }
         }
         return
     }
+    // 一条回答可混排普通正文和结构化段落，选择范围止于这条消息。
+    SelectionContainer {
+        AssistantMessage(message, busy, blocked, actions)
+    }
+}
+
+@Composable
+private fun AssistantMessage(message: ChatEntry, busy: Boolean, blocked: Boolean, actions: ChatActions) {
     Column(Modifier.fillMaxWidth().testTag("chat-assistant-${message.id}"),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         message.blocks.forEachIndexed { index, block ->
@@ -82,13 +94,15 @@ internal fun ChatMessageItem(
                         ReminderAnswer(block,block.reminder,block.link,actions)
                     } else {
                         Answer(block.text, block.legacyWidgets) { actions.send(it) }
-                        block.link?.let { link ->
-                            TextButton(onClick = { actions.open(link.kind,link.id) }) { Text(link.label); Spacer(Modifier.width(6.dp)); Text("›") }
-                        }
-                        block.retryInput?.let { input ->
-                            TextButton(enabled=!busy && !blocked,onClick={
-                                block.retryTurnId?.let { actions.retryOriginal(it,input) } ?: actions.send(input)
-                            }) { Text("重新识别") }
+                        DisableSelection {
+                            block.link?.let { link ->
+                                TextButton(onClick = { actions.open(link.kind,link.id) }) { Text(link.label); Spacer(Modifier.width(6.dp)); Text("›") }
+                            }
+                            block.retryInput?.let { input ->
+                                TextButton(enabled=!busy && !blocked,onClick={
+                                    block.retryTurnId?.let { actions.retryOriginal(it,input) } ?: actions.send(input)
+                                }) { Text("重新识别") }
+                            }
                         }
                     }
                 }
@@ -112,18 +126,23 @@ internal fun ChatMessageItem(
                         style = MaterialTheme.typography.metadata,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                is ChatBlock.Proposal -> ProposalBlock(block, busy, actions, previous.leadingText())
+                is ChatBlock.Proposal -> DisableSelection { ProposalBlock(block, busy, actions, previous.leadingText()) }
                 is ChatBlock.Choice -> {
                     val question = block.widget.question.trim()
-                    // V3 的前言与选项之间可能还有数据展示。只查本条消息，保留前言的原始位置。
+                    // 问卡的前言与选项之间可能还有数据展示。只查本条消息，保留前言的原始位置。
                     val shown = if (block.options == null) previous.leadingText().endsWith(question)
                         else message.blocks.subList(0, index).any { it.leadingText().endsWith(question) }
-                    ChoiceBlock(block, busy, actions, shown)
+                    if (!shown) Text(block.widget.question)
+                    DisableSelection { ChoiceBlock(block, busy, actions) }
                 }
-                is ChatBlock.Input -> InputBlock(block, busy, actions, previous.leadingText())
-                is ChatBlock.QuickReply -> QuickReplyBlock(block, busy, blocked, actions)
-                is ChatBlock.Observation -> Observation(block.payload,actions.open,actions.review,
-                    enabled=!busy && !blocked,created=message.time)
+                is ChatBlock.Input -> {
+                    if (!previous.leadingText().endsWith(block.widget.question.trim())) Text(block.widget.question)
+                    DisableSelection { InputBlock(block, busy, actions) }
+                }
+                is ChatBlock.QuickReply -> DisableSelection { QuickReplyBlock(block, busy, blocked, actions) }
+                is ChatBlock.Observation -> DisableSelection {
+                    Observation(block.payload, actions.open, actions.review, enabled = !busy && !blocked, created = message.time)
+                }
             }
         }
     }
@@ -131,9 +150,8 @@ internal fun ChatMessageItem(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChoiceBlock(block: ChatBlock.Choice, busy: Boolean, actions: ChatActions, questionShown: Boolean) {
+private fun ChoiceBlock(block: ChatBlock.Choice, busy: Boolean, actions: ChatActions) {
     val widget = block.widget
-    if (!questionShown) Text(widget.question)
     if (block.interaction.decisionStatus != "pending") {
         ResolvedAnswer(block.interaction, widget.options)
         return
@@ -177,12 +195,11 @@ private fun ChoiceBlock(block: ChatBlock.Choice, busy: Boolean, actions: ChatAct
 }
 
 @Composable
-private fun InputBlock(block: ChatBlock.Input, busy: Boolean, actions: ChatActions, previous: String) {
+private fun InputBlock(block: ChatBlock.Input, busy: Boolean, actions: ChatActions) {
     val colors = MaterialTheme.colorScheme
     val answered = block.interaction.decisionStatus != "pending"
     val values = remember(block.interaction.id) { mutableStateMapOf<String, String>() }
     var problem by remember(block.interaction.id) { mutableStateOf("") }
-    if (!previous.endsWith(block.widget.question.trim())) Text(block.widget.question)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(QingjiSpacing.GapSm)) {
         if (answered) {
             val fields = block.widget.fields

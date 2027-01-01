@@ -1,5 +1,6 @@
 package cn.jkp.qingji.data.conversation.session
 
+import cn.jkp.qingji.domain.interaction.CURRENT_PROTOCOL
 import org.json.JSONObject
 
 /** 文件内的数字引用仅在 conversationId 对应的会话中有效。 */
@@ -67,7 +68,7 @@ data class SessionTurn(
 
     private fun deferredRead(): Boolean {
         val values = params?.takeIf { it.contains("\"deferredRead\"") }?.let(::JSONObject) ?: return false
-        return values.opt("draftProtocol")==3 && values.opt("deferredRead")==true
+        return values.opt("draftProtocol")==CURRENT_PROTOCOL && values.opt("deferredRead")==true
     }
     val detachedDraft get() = status == "waiting_user" && lastError == null &&
         params?.contains("\"detachedBatch\"") == true && JSONObject(params).optString("detachedBatch").isNotEmpty()

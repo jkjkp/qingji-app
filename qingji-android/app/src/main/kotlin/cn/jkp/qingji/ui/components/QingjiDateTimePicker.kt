@@ -38,6 +38,7 @@ internal fun TaskDateTimeRow(
     time: String,
     onDateChange: (String) -> Unit = {},
     onTimeChange: (String) -> Unit = {},
+    occurrence: Boolean = false,
     onDateTimeChange: ((String, String) -> Unit)? = null,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
@@ -59,7 +60,8 @@ internal fun TaskDateTimeRow(
             style = MaterialTheme.typography.bodyMedium)
         QingjiChevron(Modifier.padding(start = 8.dp).size(20.dp))
     }
-    if (open) TaskDateTimeDialog(label, date, time, onDismiss = { open = false }, onConfirm = { newDate, newTime ->
+    if (open) TaskDateTimeDialog(label, date, time, allowClear = !occurrence, requireTime = occurrence,
+        pastShortcuts = occurrence, onDismiss = { open = false }, onConfirm = { newDate, newTime ->
         if (onDateTimeChange != null) onDateTimeChange(newDate, newTime)
         else { onDateChange(newDate); onTimeChange(newTime) }
         open = false
@@ -76,6 +78,7 @@ internal fun TaskDateTimeDialog(
     onConfirm: (String, String) -> Unit,
     allowClear: Boolean = true,
     requireTime: Boolean = false,
+    pastShortcuts: Boolean = false,
 ) {
     val currentDay = remember { today() }
     val initialDate = remember(date) { date.takeIf(String::isNotEmpty)?.let(LocalDate::parse) ?: currentDay }
@@ -96,16 +99,16 @@ internal fun TaskDateTimeDialog(
                 }
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("今天", "明天", "后天").forEachIndexed { index, text ->
-                            val day = currentDay.plusDays(index.toLong())
+                        val shortcuts = if (pastShortcuts) listOf("今天", "昨天", "前天") else listOf("今天", "明天", "后天")
+                        shortcuts.forEachIndexed { index, text ->
+                            val day = currentDay.plusDays(if (pastShortcuts) -index.toLong() else index.toLong())
                             FilterChip(selected = dateState.selectedDateMillis?.toPickerDate() == day, onClick = {
                                 dateState.selectedDateMillis = day.toPickerMillis()
                                 dateState.displayedMonthMillis = day.toPickerMillis()
                             }, label = { Text(text) })
                         }
                     }
-                    DatePicker(state = dateState, title = null, headline = null, showModeToggle = false,
-                        colors = DatePickerDefaults.colors(containerColor = MaterialTheme.colorScheme.surface))
+                    DualDatePicker(dateState)
                     HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 24.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("具体时间", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)

@@ -1,5 +1,6 @@
 package cn.jkp.qingji.ui.chat
 
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -60,7 +61,7 @@ internal fun RecordListBlock(view: CatalogView, onOpen: ((String, Long) -> Unit)
                     HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
-            if (records.size > RECORD_PREVIEW) {
+            if (records.size > RECORD_PREVIEW) DisableSelection {
                 TextButton(
                     onClick = { expanded = !expanded },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("structured-record-more"),

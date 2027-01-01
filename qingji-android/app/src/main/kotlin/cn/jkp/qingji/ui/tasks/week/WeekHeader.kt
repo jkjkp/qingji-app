@@ -46,6 +46,7 @@ internal fun WeekDates(
                 }
                 CalendarDayNumber(day.dayOfMonth, day == today,
                     if (active) colors.onPrimary else colors.onSurface, marker, 32.dp)
+                LunarLabel(day)
                 Row(Modifier.height(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     repeat(count.coerceAtMost(3)) { Spacer(Modifier.size(4.dp).background(colors.tertiary, CircleShape)) }
                 }
@@ -121,6 +122,12 @@ internal fun GridDates(
             ) {
                 Text("周${day.weekday()}  ${day.dayOfMonth}", style = MaterialTheme.typography.labelMedium,
                     color = if (day == today) colors.tertiary else colors.onSurface)
+                if (days.size == 1 && LocalLunarLabels.current) {
+                    cn.jkp.qingji.domain.calendar.LunarCalendar.from(day)?.let {
+                        Text("农历 ${it.label}" + it.festival?.let { name -> " · $name" }.orEmpty(),
+                            style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    }
+                }
                 if (hasAllDay) {
                     val first = allDay.firstOrNull()
                     if (first == null) Spacer(Modifier.height(24.dp)) else {

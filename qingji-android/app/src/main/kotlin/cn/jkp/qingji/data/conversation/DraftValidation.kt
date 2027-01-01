@@ -38,6 +38,8 @@ internal suspend fun JSONObject.applyDraftFields(kind: String, fields: Map<Strin
             }
             key == "tags" -> next.put(key, if (value.isEmpty()) "" else
                 value.replace('，',',').split(',').map(::normalizeTagName).distinct().joinToString(","))
+            key == "amount" && !before.optBoolean("fxPending") &&
+                parseAmountFen(value)==parseAmountFen(before.getString(key)) -> Unit
             key == "content" -> next.put(key,input)
             else -> next.put(key,value)
         }
@@ -45,7 +47,7 @@ internal suspend fun JSONObject.applyDraftFields(kind: String, fields: Map<Strin
     when (kind) {
         "task" -> next.prepareSchedule(before, fields.keys)
         "entry" -> {
-            parseAmountFen(next.getString("amount"))
+            if (!before.optBoolean("fxPending")) parseAmountFen(next.getString("amount"))
             require(next.optString("type") in setOf("expense","income")) { "收支类型无效。" }
             require(!next.optBoolean("refund") || next.optString("type") == "income") { "退款必须记为收入。" }
         }

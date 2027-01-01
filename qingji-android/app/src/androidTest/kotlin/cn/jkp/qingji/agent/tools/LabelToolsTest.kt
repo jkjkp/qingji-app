@@ -25,6 +25,7 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
+import cn.jkp.qingji.agent.withTarget
 import org.junit.runner.RunWith
 
 /** 类别与想法标签的增删改查工具：提案、确认档位、撤销、名称冲突与引用计数。 */
@@ -56,7 +57,10 @@ class LabelToolsTest {
 
     private suspend fun run(calls: List<ToolCall>, repo: ProposalRepository = proposals, input: String = "测试") =
         loop(Model { turn, _, _ ->
-            if (turn.roundCount == 0) Completion.Success("", calls, "tool_calls")
+            if (turn.roundCount == 0) Completion.Success("",listOf(ToolCall("lookup","query_labels","{}")),"tool_calls")
+            else if (turn.roundCount==1) Completion.Success("",calls.map {
+                it.withTarget(db,cn.jkp.qingji.domain.time.SystemTimeProvider)
+            },"tool_calls")
             else Completion.Success("完成", emptyList(), "stop")
         }, repo).let { loop ->
             val turn = turns.start(input, "test", "https://example.invalid", "{}")
@@ -142,18 +146,15 @@ class LabelToolsTest {
         assertFalse(ideas.observeTags().first().single { it.id == tag.id }.isDeleted)
     }
 
-    @Test fun onlyExplicitCreateAutoExecutes() = runBlocking {
+    @Test fun explicitFlagWithoutReviewCannotCreateOrChangeLabels() = runBlocking {
         val auto = ProposalRepository(db, TimeProvider { now }) { false }
-        val create = run(listOf(call("create", "category", "数码", explicit = true)), auto, "新增账目类别数码")
-        assertEquals("terminal", create.status)
-        assertTrue(ledger.observeCategories().first().any { it.name == "数码" && !it.isDeleted })
-        val done = auto.committed(create.conversationId).first().single()
-        auto.undo(done.conversationId, done.batchId!!)
-        assertTrue(ledger.observeCategories().first().single { it.name == "数码" }.isDeleted)
-
-        // 改名与删除即使 explicit=true 也必须确认。
-        assertEquals("waiting_user", run(listOf(call("rename", "category", "餐饮", "餐饮美食", explicit = true)), auto).status)
-        assertEquals("waiting_user", run(listOf(call("delete", "category", "餐饮", explicit = true)), auto).status)
+        for (action in listOf(call("create","category","数码",explicit=true),
+            call("rename","category","餐饮","餐饮美食",explicit=true),
+            call("delete","category","餐饮",explicit=true))) {
+            val result = run(listOf(action),auto)
+            assertEquals("waiting_user",result.status)
+            assertTrue(auto.committed(result.conversationId).first().isEmpty())
+        }
     }
 
     @Test fun invalidLabelArgumentsDoNotWrite() = runBlocking {

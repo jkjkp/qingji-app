@@ -59,7 +59,10 @@ class HistoryTest {
         compose.onNodeWithText("早餐").performClick()
         compose.onNodeWithText("1 条相关记录").performClick()
         compose.onNodeWithText("午餐记录").performClick()
-        compose.onNodeWithText("餐饮   ¥35.00").assertExists()
+        compose.onNodeWithTag("structured-pie").assertExists()
+        compose.onNodeWithText("餐饮").assertExists()
+        compose.onNodeWithText("¥35.00").assertExists()
+        compose.onNodeWithText("100%").assertExists()
         assertEquals("早餐",chosen)
         assertEquals(id,opened)
     }

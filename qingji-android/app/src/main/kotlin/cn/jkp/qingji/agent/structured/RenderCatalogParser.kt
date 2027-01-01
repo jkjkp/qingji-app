@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import cn.jkp.qingji.domain.structured.ChartStyle
+import cn.jkp.qingji.domain.structured.MAX_VIEW_ROWS
 import cn.jkp.qingji.domain.structured.CatalogView
 import cn.jkp.qingji.domain.structured.CatalogRecord
 import cn.jkp.qingji.domain.structured.CatalogCell
@@ -166,7 +167,7 @@ internal object RenderCatalogParser {
 
         val rows = ArrayList<List<CatalogCell>>()
         view.optJSONArray("rows")?.let { array ->
-            if (array.length() > 100) {
+            if (array.length() > MAX_VIEW_ROWS) {
                 return ParseResult.Invalid(ErrorCode.FIELD_INVALID, "rows 数量超出范围")
             }
             for (i in 0 until array.length()) {

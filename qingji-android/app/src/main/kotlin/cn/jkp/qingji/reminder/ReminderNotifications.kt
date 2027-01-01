@@ -41,7 +41,7 @@ internal class ReminderNotifications(
             delivery.state.fire != alert.time -> "稍后提醒"
             else -> alert.kind
         }
-        return post(alert.key, alert.task.title, "$prefix · $time", at, alert.task.id, alert.strength, next.automatic)
+        return post(alert.key, alert.task.title, "$prefix · $time${alert.lunarLabel()}", at, alert.task.id, alert.strength, next.automatic)
     }
 
     private fun post(

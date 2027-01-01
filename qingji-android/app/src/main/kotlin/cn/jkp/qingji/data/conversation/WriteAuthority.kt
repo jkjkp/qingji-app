@@ -1,5 +1,6 @@
 package cn.jkp.qingji.data.conversation
 
+import cn.jkp.qingji.domain.interaction.CURRENT_PROTOCOL
 import cn.jkp.qingji.data.conversation.session.SessionInteraction
 import cn.jkp.qingji.data.conversation.session.SessionMessage
 import cn.jkp.qingji.data.conversation.session.SessionProposal
@@ -26,10 +27,10 @@ class ProposalReview internal constructor(
 /** 即使模型明确要求执行，也必须同时满足本机的身份、来源、操作和配置限制。 */
 internal suspend fun SessionState.reviewFor(
     turn: SessionTurn, call: ToolCallInput, row: SessionProposal, original: SessionMessage?,
-    alwaysConfirm: suspend () -> Boolean,
+    independentReview: Boolean = false, alwaysConfirm: suspend () -> Boolean,
 ): ProposalReview? {
     val params = JSONObject(turn.params ?: "{}")
-    if (params.checkedProtocol()!=3 || params.opt("autoEligible")!=true ||
+    if (params.checkedProtocol()!=CURRENT_PROTOCOL || params.opt("autoEligible")!=true ||
         params.has("draftTarget") || params.has("inputSource") || turn.captureId!=null || turn.lastError!=null || turn.abortRequested ||
         turn.resumeMessageId!=null || turn.status!="running" || turn!=activeTurn || turn!=turns[turn.id]) return null
     val source = original ?: return null
@@ -37,13 +38,22 @@ internal suspend fun SessionState.reviewFor(
     val userPayload = source.payload?.let(::JSONObject) ?: return null
     // 消息版本来自本地持久化，不属于用户操作。带按钮、选项等额外载荷时仍须确认。
     if (userPayload.opt("role")!="user" || userPayload.opt("content")!=input ||
-        userPayload.has("draftProtocol") && userPayload.opt("draftProtocol")!=3 ||
+        userPayload.has("draftProtocol") && userPayload.opt("draftProtocol")!=CURRENT_PROTOCOL ||
         userPayload.keys().asSequence().any { it !in setOf("role","content","draftProtocol") }) return null
     if (source.actionKey!=null || source.interactionId!=null || source.replyToMessageId!=null ||
         source.seq!=params.optLong("inputSeq") || messages.values.lastOrNull { it.role=="user" }?.id!=source.id) return null
-    if (interactions.values.any { it.decisionStatus==DecisionStatus.Pending || it.responseMessageId==source.id }) return null
+    if (interactions.values.any { it.responseMessageId==source.id ||
+        it.decisionStatus==DecisionStatus.Pending && (!independentReview || it.blocking || it.turnId==turn.id) }) return null
+    // 有旧卡时只允许本次完整原话发起的独立操作进入只读复核。
+    if (interactions.values.any { it.decisionStatus==DecisionStatus.Pending } &&
+        (turnInputs(turn).size!=1 || proposals.values.any { old ->
+            old.status=="placed" && old.targetType==row.targetType &&
+                (row.targetId!=null && old.targetId==row.targetId ||
+                 old.tool==row.tool && sameAddition(row,JSONObject(old.payload),JSONObject(row.payload)))
+        })) return null
     if (proposals.values.any { it.turnId==turn.id }) return null
     val payload = JSONObject(row.payload)
+    if (row.targetType=="entry" && payload.getJSONObject("after").has("currency")) return null
     if (call.name!=row.tool || row.tool !in directTools || !payload.optBoolean("explicit") ||
         payload.has("titleReview") || payload.has("pendingReminder") || payload.has("localEdit")) return null
     val origins = payload.getJSONObject("operationOrigins")
@@ -111,15 +121,16 @@ internal fun rejectBatch(batch: List<JSONObject>, rows: List<SessionProposal>, r
 }
 
 /** 恢复时复核已冻结的授权，不能用当前对话或之后改变的设置替换当时的决定。 */
-internal fun SessionState.checkV3Decision(
+internal fun SessionState.checkTypedDecision(
     card: SessionInteraction, response: JSONObject, rows: List<SessionProposal>, selected: Set<Long>,
 ) {
     val owner = requireNotNull(turns[card.turnId]) { "原请求不存在。" }
-    if (JSONObject(owner.params ?: "{}").checkedProtocol()!=3) return
+    if (JSONObject(owner.params ?: "{}").checkedProtocol()!=CURRENT_PROTOCOL) return
     require(card.conversationId==id && owner.detachedDraft && card.batchId!=null &&
         JSONObject(owner.params!!).optString("detachedBatch")==card.batchId &&
         card.revision==response.optInt("revision") && rows.all { it.turnId==owner.id }) { "授权版本已改变。" }
     when (response.optString("source")) {
+        "typed" -> verifyTypedDecision(card,response,selected)
         "button" -> {
             val answer = requireNotNull(messages[card.responseMessageId])
             require(answer.role=="user" && answer.kind=="interaction_response" && answer.interactionId==card.id &&
@@ -128,6 +139,7 @@ internal fun SessionState.checkV3Decision(
         "auto" -> {
             val row = rows.single()
             val payload = JSONObject(row.payload)
+            require(row.targetType!="entry" || !payload.getJSONObject("after").has("currency")) { "外币账目需要手动确认。" }
             val message = requireNotNull(messages[response.exactLong("reviewedInput")])
             require(selected==setOf(row.id) && card.responseMessageId==null && message.turnId==owner.id &&
                 message.id==payload.exactLong("sourceMessageId") && message.role=="user" && message.actionKey==null &&

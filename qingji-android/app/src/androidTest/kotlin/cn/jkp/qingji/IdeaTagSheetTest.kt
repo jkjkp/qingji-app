@@ -64,7 +64,8 @@ class IdeaTagSheetTest {
         assertEquals(2, runBlocking { repo.observeTags().first().size })
         action("返回").performClick()
         text("继续编辑").performClick()
-        text("保存").performClick()
+        saveAndStay()
+        action("返回").performClick()
         awaitList()
         val row = runBlocking { repo.findWithTags(id)!! }
         assertEquals(at, row.idea.occurredTime)
@@ -90,7 +91,8 @@ class IdeaTagSheetTest {
         search("胶片")
         text("恢复并选用「胶片」").performClick()
         text("完成").performClick()
-        text("保存").performClick()
+        saveAndStay()
+        action("返回").performClick()
         awaitList()
         assertTrue(runBlocking { repo.findWithTags(id)!!.tags.any { it.tagId == hidden && !it.tagDeleted } })
     }
@@ -101,9 +103,62 @@ class IdeaTagSheetTest {
         text("清除时刻").assertDoesNotExist()
         text("明天").performClick()
         text("确定").performClick()
-        text("保存").performClick()
+        saveAndStay()
+        action("返回").performClick()
         awaitList()
         assertNotEquals(at, runBlocking { repo.findWithTags(id)!!.idea.occurredTime })
+    }
+
+    private fun saveAndStay() {
+        text("保存").assertIsEnabled().performClick()
+        compose.waitUntil(5000) { compose.onAllNodesWithText("已保存").fetchSemanticsNodes().isNotEmpty() }
+        text("已保存").assertIsNotEnabled()
+        action("删除想法").assertIsDisplayed()
+        action("想法内容").assertIsDisplayed().assertIsNotFocused()
+    }
+
+    @Test fun consecutiveSavesReuseNewIdeaAndDiscardOnlyLatestDraft() {
+        restore.setContent { QingjiTheme { IdeaScreen(suppliedRepository = repo) } }
+        action("新增想法").performClick()
+        action("想法内容").performTextInput("初稿")
+        action("编辑标签").performClick()
+        search("生活")
+        text("新建并选用「生活」").performClick()
+        text("完成").performClick()
+        saveAndStay()
+        val first = runBlocking { repo.observeIdeas().first().single() }
+        restore.emulateSavedInstanceStateRestore()
+        text("已保存").assertIsNotEnabled()
+        action("想法内容").performTextReplacement("第二稿")
+        saveAndStay()
+        val second = runBlocking { repo.observeIdeas().first().single() }
+        assertEquals(first.idea.id, second.idea.id)
+        assertEquals("第二稿", second.idea.content)
+        assertEquals(first.tags.single().tagId, second.tags.single().tagId)
+        action("编辑标签").performClick()
+        action("从这条想法移除生活").performClick()
+        text("完成").performClick()
+        action("返回").performClick()
+        text("继续编辑").performClick()
+        text("保存").assertIsEnabled()
+        action("返回").performClick()
+        text("放弃修改").performClick()
+        awaitList()
+        assertEquals(second, runBlocking { repo.findWithTags(first.idea.id) })
+    }
+
+    @Test fun failedSaveKeepsDraftForRetry() {
+        val id = open()
+        action("想法内容").performTextReplacement("保留这次修改")
+        val deleted = runBlocking { repo.delete(id) }
+        text("保存").performClick()
+        compose.waitUntil(5000) { compose.onAllNodesWithText("想法已删除").fetchSemanticsNodes().isNotEmpty() }
+        action("想法内容").assertTextEquals("保留这次修改")
+        text("已保存").assertDoesNotExist()
+        runBlocking { repo.restore(deleted) }
+        saveAndStay()
+        text("想法已删除").assertDoesNotExist()
+        assertEquals("保留这次修改", runBlocking { repo.findWithTags(id)!!.idea.content })
     }
 
     private fun awaitList() = compose.waitUntil(5000) {

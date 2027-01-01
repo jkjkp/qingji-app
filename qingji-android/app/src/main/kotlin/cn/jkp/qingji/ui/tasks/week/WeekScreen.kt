@@ -70,6 +70,7 @@ internal fun WeekScreen(
     val selection = rememberSaveable { mutableStateOf(today) }
     var anchor by selection
     var menu by remember { mutableStateOf(false) }
+    var showLunar by rememberSaveable { mutableStateOf(true) }
     val timeGrid by preferences.grid.collectAsState()
     var viewing by remember { mutableStateOf<WeekEntry?>(null) }
     val navigation = if (mode == Mode.WEEK) remember(timeGrid) { WeekNavigation(selection, timeGrid) } else null
@@ -110,6 +111,8 @@ internal fun WeekScreen(
                 QingjiChevron(Modifier.size(16.dp), ChevronDirection.Down, "切换日历视图")
             }
             DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text(if (showLunar) "隐藏农历" else "显示农历") },
+                    onClick = { showLunar = !showLunar; menu = false })
                 Mode.entries.forEach { target ->
                     DropdownMenuItem(text = { Text("${target.label}视图") }, onClick = {
                         anchor = focus
@@ -133,30 +136,34 @@ internal fun WeekScreen(
                 pickDate = false
             }, enabled = picker.selectedDateMillis != null) { Text("确定") }
         }, dismissButton = { TextButton({ pickDate = false }) { Text("取消", fontWeight = SecondaryActionWeight) } }) {
-            DatePicker(picker, title = null, headline = null, showModeToggle = false)
+            Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) {
+                cn.jkp.qingji.ui.components.DualDatePicker(picker)
+            }
         }
     }
     val onView: (WeekEntry) -> Unit = { viewing = it }
-    if (navigation != null) {
-        val weeks = mutableMapOf<Int, TaskWeek>()
-        // 以周页为键复用相邻页，滑过周日时无需临时重新展开重复待办。
-        for (index in maxOf(0, page - 1)..minOf(mode.pages - 1, page + 1)) key(index) {
-            val week by produceState<TaskWeek?>(null, tasks, marks, types) {
-                value = repository.calendar(Mode.WEEK.first(index), 7, types, tasks, marks)
+    CompositionLocalProvider(LocalLunarLabels provides showLunar) {
+        if (navigation != null) {
+            val weeks = mutableMapOf<Int, TaskWeek>()
+            // 以周页为键复用相邻页，滑过周日时无需临时重新展开重复待办。
+            for (index in maxOf(0, page - 1)..minOf(mode.pages - 1, page + 1)) key(index) {
+                val week by produceState<TaskWeek?>(null, tasks, marks, types) {
+                    value = repository.calendar(Mode.WEEK.first(index), 7, types, tasks, marks)
+                }
+                week?.let { weeks[index] = it }
             }
-            week?.let { weeks[index] = it }
-        }
-        CalendarPage(first, mode, today, zone, weeks[page], jump, navigation, weeks,
-            if (inlineSwitch) null else changeGrid, {}, onDayTask, onView, onEdit)
-    } else {
-        HorizontalPager(pager, Modifier.fillMaxSize().testTag("calendarPager"), key = { "${mode.name}-$it" }) { index ->
-            val start = mode.first(index)
-            val week by produceState<TaskWeek?>(null, start, tasks, marks, types) {
-                value = repository.calendar(start, mode.length(start), types, tasks, marks)
-            }
-            week?.let {
-                CalendarPage(start, mode, today, zone, it, jump, null, emptyMap(), null,
-                    { date -> anchor = date; mode = Mode.DAY }, onDayTask, onView, onEdit)
+            CalendarPage(first, mode, today, zone, weeks[page], jump, navigation, weeks,
+                if (inlineSwitch) null else changeGrid, {}, onDayTask, onView, onEdit)
+        } else {
+            HorizontalPager(pager, Modifier.fillMaxSize().testTag("calendarPager"), key = { "${mode.name}-$it" }) { index ->
+                val start = mode.first(index)
+                val week by produceState<TaskWeek?>(null, start, tasks, marks, types) {
+                    value = repository.calendar(start, mode.length(start), types, tasks, marks)
+                }
+                week?.let {
+                    CalendarPage(start, mode, today, zone, it, jump, null, emptyMap(), null,
+                        { date -> anchor = date; mode = Mode.DAY }, onDayTask, onView, onEdit)
+                }
             }
         }
     }

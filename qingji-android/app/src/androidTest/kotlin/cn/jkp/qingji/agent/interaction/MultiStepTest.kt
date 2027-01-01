@@ -28,10 +28,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * 多步复合任务：确认之后模型拿到的是工具结果而不是伪造的用户消息，
- * 可以继续调用查询工具，再给出最终答复。
- */
+/** 手动确认直接生成本地回执，不继续重放旧的工具链。 */
 @RunWith(AndroidJUnit4::class)
 class MultiStepTest {
     private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
@@ -57,7 +54,7 @@ class MultiStepTest {
     @Before fun seed() { runBlocking { ledger.addCategory("餐饮") } }
     @After fun close() = db.close()
 
-    @Test fun confirmLetsModelContinueWithToolResults() = runBlocking {
+    @Test fun confirmationSavesOnceWithoutReplayingToolCalls() = runBlocking {
         val turn = repo.start("帮我加一条待办再看下当前待办", "test", "https://example.invalid", "{}")
         val waiting = TurnLoop(repo, tools, model, proposals).run(turn.conversationId, turn.id)
         assertEquals("waiting_user", waiting.status)
@@ -69,16 +66,8 @@ class MultiStepTest {
         val done = TurnLoop(repo, tools, model, proposals).run(turn.conversationId, turn.id)
         assertEquals("terminal", done.status)
 
-        // 第二次模型调用的历史：用户原话 → assistant(tool_calls) → tool 结果，且没有「确认添加待办」。
-        val afterConfirm = rounds[1]
-        val roles = (0 until afterConfirm.length()).map { afterConfirm.getJSONObject(it).getString("role") }
-        assertEquals(listOf("user", "assistant", "tool"), roles)
-        assertFalse(afterConfirm.toString().contains("确认添加待办"))
-        assertTrue(afterConfirm.getJSONObject(2).getString("content").contains("done"))
-
-        // 第三次调用带上了查询结果，说明确认之后的工具链是连续的。
-        val last = rounds.last().toString()
-        assertTrue(last.contains("query_tasks"))
+        assertEquals(1,rounds.size)
+        assertEquals(1,repo.messages(turn.conversationId).first().count { it.kind=="draft_receipt" })
         assertEquals("复核账单", tasks.observeTasks().first().single().title)
         assertEquals("succeeded", requireNotNull(interactions.find(card.conversationId, card.id)).executionStatus)
         assertEquals(1, repo.messages(turn.conversationId).first().count { it.kind == "interaction_response" })

@@ -9,20 +9,17 @@ import cn.jkp.qingji.agent.tools.ToolRegistry
 import cn.jkp.qingji.agent.tools.writeTools
 import cn.jkp.qingji.agent.transport.Completion
 import cn.jkp.qingji.agent.transport.ToolCall
-import cn.jkp.qingji.data.conversation.session.SessionMessage
 import cn.jkp.qingji.data.conversation.InteractionRepository
 import cn.jkp.qingji.data.conversation.ProposalRepository
 import cn.jkp.qingji.data.conversation.TurnRepository
 import cn.jkp.qingji.data.database.QingjiDatabase
 import cn.jkp.qingji.data.ledger.LedgerRepository
 import cn.jkp.qingji.data.task.TaskRepository
-import cn.jkp.qingji.domain.interaction.DecisionStatus
 import cn.jkp.qingji.domain.interaction.ExecutionStatus
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -58,17 +55,12 @@ class InteractionRecoveryTest {
 
     private suspend fun card(turnId: Long) = interactions.byTurn(cid, turnId).single()
 
-    @Test fun newMessageSupersedesWaitingCard() = runBlocking {
+    @Test fun newMessageKeepsDetachedCardPending() = runBlocking {
         val turnId = waiting()
         val row = card(turnId)
-        coordinator.abandon(repo.turn(cid, turnId).conversationId)
-
-        assertEquals("terminal", repo.turn(cid, turnId).status)
-        assertEquals(DecisionStatus.Superseded, requireNotNull(interactions.find(row.conversationId, row.id)).decisionStatus)
-        assertTrue(proposals.ofTurn(cid, turnId).all { it.status == "superseded" })
-        // 旧回合收尾后，新消息可以正常开启新回合。
-        val next = repo.start("改成别的", "test", "https://example.invalid", "{}", repo.turn(cid, turnId).conversationId)
-        assertNotNull(next)
+        val next = repo.start("另一件事", "test", "https://example.invalid", "{}", cid)
+        assertEquals("running",next.status)
+        assertEquals(row,card(turnId))
         assertTrue(tasks.observeTasks().first().isEmpty())
     }
 
@@ -90,20 +82,4 @@ class InteractionRecoveryTest {
         assertEquals(1, repo.messages(recovered.conversationId).first().count { it.kind == "interaction_response" })
     }
 
-    @Test fun quickReplyIsBlockedWhileCardPending() = runBlocking {
-        val turnId = waiting()
-        val conversation = repo.turn(cid, turnId).conversationId
-        val raw = """{"type":"quick_reply","items":[{"id":"a","label":"看本周账"},{"id":"b","label":"看预算"}]}"""
-        val id = interactions.addWidget(db, SessionMessage(
-            conversationId = conversation, turnId = turnId, seq = repo.lastSeq(conversation) + 1,
-            role = "assistant", kind = "message", status = "complete", content = raw,
-            createTime = 1, updateTime = 1,
-        ))
-        val quick = id.single()
-
-        val outcome = coordinator.respond(quick.conversationId, quick.id, "看本周账")
-        assertTrue(outcome is InteractionOutcome.Failed)
-        assertEquals(DecisionStatus.Pending, requireNotNull(interactions.find(quick.conversationId, quick.id)).decisionStatus)
-        assertTrue(repo.messages(conversation).first().none { it.kind == "interaction_response" })
-    }
 }

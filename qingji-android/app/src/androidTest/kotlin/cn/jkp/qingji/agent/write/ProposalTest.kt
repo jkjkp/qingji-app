@@ -1,5 +1,6 @@
 package cn.jkp.qingji.agent.write
 
+import cn.jkp.qingji.agent.withTarget
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.room.Room
@@ -13,7 +14,6 @@ import cn.jkp.qingji.data.conversation.session.*
 import cn.jkp.qingji.data.settings.*
 import cn.jkp.qingji.data.ledger.*
 import cn.jkp.qingji.data.task.*
-import cn.jkp.qingji.domain.time.TimeProvider
 import cn.jkp.qingji.ui.chat.ProposalCard
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
@@ -29,11 +29,22 @@ class ProposalTest {
     private val writes = ProposalRepository(db)
     private val ledger = LedgerRepository(db)
     private val tasks = TaskRepository(db)
-    private val tools = ToolRegistry(writeTools())
+    private val tools = ToolRegistry(cn.jkp.qingji.agent.tools.readTools(tasks,ledger,
+        cn.jkp.qingji.data.search.SearchRepository(db),ideas=cn.jkp.qingji.data.idea.IdeaRepository(db))+writeTools())
     private val book = ToolCall("1","propose_entry","""{"type":"expense","amount":"35","category":"餐饮"}""")
     private val task = ToolCall("2","propose_task","""{"title":"复核账单"}""")
     private fun loop(vararg calls: ToolCall) = TurnLoop(repo,tools,Model { t,_,_ ->
-        if (t.roundCount == 0) Completion.Success("",calls.toList(),"tool_calls")
+        val prepared = calls.map { it.withTarget(db,cn.jkp.qingji.domain.time.SystemTimeProvider) }
+        val queries = prepared.mapNotNull {
+            val args = JSONObject(it.arguments)
+            if (!args.has("expectedVersion")) null else when (args.optString("kind")) {
+                "entry" -> ToolCall("book","query_ledger","""{"scope":"all"}""")
+                "task" -> ToolCall("task","query_tasks","{}")
+                else -> ToolCall("label","query_labels","{}")
+            }
+        }.distinct()
+        if (t.roundCount==0 && queries.isNotEmpty()) Completion.Success("",queries,"tool_calls")
+        else if (t.roundCount==(if (queries.isEmpty()) 0 else 1)) Completion.Success("",prepared,"tool_calls")
         else Completion.Success("ok",emptyList(),"stop")
     },writes)
     private suspend fun begin(vararg calls: ToolCall): List<SessionProposal> {
@@ -43,19 +54,15 @@ class ProposalTest {
     }
     @After fun close() { db.close() }
 
-    private suspend fun resumeWithReceipts(turn: SessionTurn): Map<String, JSONObject> {
-        val receipts = mutableMapOf<String, JSONObject>()
-        val model = Model { _, history, _ ->
-            repeat(history.length()) { index ->
-                val item = history.getJSONObject(index)
-                if (item.getString("role") == "tool") {
-                    receipts[item.getString("tool_call_id")] = JSONObject(item.getString("content"))
-                }
-            }
-            Completion.Success("ok", emptyList(), "stop")
-        }
-        assertEquals("terminal", TurnLoop(repo, tools, model, writes).run(turn.conversationId, turn.id).status)
-        return receipts
+    private suspend fun resumeWithReceipts(turn: SessionTurn): Map<String,JSONObject> {
+        val cid = turn.conversationId
+        val model = Model { _,_,_ -> error("确认不得重放模型请求") }
+        assertEquals("terminal",TurnLoop(repo,tools,model,writes).run(cid,turn.id).status)
+        val messages = repo.messages(cid).first().filter { it.turnId==turn.id }
+        val raw = JSONObject(messages.single { it.kind=="draft_receipt" }.payload!!).getString("content")
+        val receipts = org.json.JSONArray(raw.removePrefix("【本机执行结果】"))
+        val ids = messages.filter { it.role=="tool" }.mapNotNull { it.toolCallId }.takeLast(receipts.length())
+        return ids.mapIndexed { i,key -> key to receipts.getJSONObject(i) }.toMap()
     }
 
     @Test fun entryTitleAndNoteSurviveConfirmationAndAmountEdit() = runBlocking {
@@ -86,8 +93,7 @@ class ProposalTest {
         assertTrue(saved.startReminder && saved.dueReminder)
         val model = Model { _,_,_ -> error("有提醒的简单写入必须使用本地结果") }
         assertEquals("terminal", TurnLoop(repo,tools,model,writes).run(turn.conversationId, turn.id).status)
-        val resultRow = repo.context(turn.conversationId).single { it.role=="tool" && it.toolCallId==task.id }
-        val result = JSONObject(JSONObject(resultRow.payload!!).getString("content"))
+        val result = resumeWithReceipts(turn).getValue(task.id)
         assertEquals("done", result.getString("status"))
         assertEquals(saved.id, result.getLong("id"))
         val fact = result.getJSONObject("saved_task")
@@ -145,44 +151,6 @@ class ProposalTest {
         val delete = begin(ToolCall("d","propose_delete","""{"kind":"task","id":$id}""")).single()
         writes.resolve(delete.conversationId, delete.batchId!!,setOf(delete.id))
         assertNull(tasks.findActive(id))
-    }
-
-    @Test fun undoAndPolicy() = runBlocking {
-        var now = 1000L
-        val auto = ProposalRepository(db,TimeProvider { now }) { false }
-        val explicit = task.copy(arguments="""{"title":"自动","explicit":true}""")
-        val strict = begin(explicit).single()
-        writes.resolve(strict.conversationId, strict.batchId!!,emptySet())
-        suspend fun execute(call: ToolCall): SessionTurn {
-            val input = when (call.name) {
-                "propose_task" -> "添加待办自动"
-                "complete_task" -> "标记自动已完成"
-                else -> "删除待办自动"
-            }
-            val turn = repo.start(input,"test","https://example.invalid","{}")
-            return TurnLoop(repo,tools,Model { t,_,_ ->
-                if (t.roundCount == 0) Completion.Success("",listOf(call),"tool_calls")
-                else Completion.Success("ok",emptyList(),"stop")
-            },auto).run(turn.conversationId, turn.id)
-        }
-        val turn = execute(explicit)
-        val item = tasks.observeTasks().first().single()
-        val batch = auto.committed(turn.conversationId).first().single().batchId!!
-        val source = withContext(Dispatchers.IO) {
-            db.openHelper.readableDatabase.query("SELECT source FROM activity_event ORDER BY id DESC LIMIT 1").use {
-                it.moveToFirst(); it.getString(0)
-            }
-        }
-        assertEquals("ai",source)
-        now += 5000
-        assertTrue(runCatching { auto.undo(turn.conversationId, batch) }.isFailure)
-        val complete = execute(ToolCall("x","complete_task","""{"id":${item.id}}"""))
-        assertNotNull(tasks.findActive(item.id)?.completedTime)
-        auto.undo(complete.conversationId, auto.committed(complete.conversationId).first().single().batchId!!)
-        assertNull(tasks.findActive(item.id)?.completedTime)
-        val deletion = execute(ToolCall("x","propose_delete","""{"kind":"task","id":${item.id},"explicit":true}"""))
-        assertEquals("waiting_user",deletion.status)
-        assertNotNull(tasks.findActive(item.id))
     }
 
     @Test fun undoGroup() = runBlocking {

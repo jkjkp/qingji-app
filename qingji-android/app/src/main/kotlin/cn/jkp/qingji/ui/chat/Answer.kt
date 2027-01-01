@@ -1,5 +1,6 @@
 package cn.jkp.qingji.ui.chat
 
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -9,10 +10,9 @@ import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import cn.jkp.qingji.domain.ledger.money
+import cn.jkp.qingji.agent.structured.chartView
 import org.json.*
 import cn.jkp.qingji.ui.theme.metadata
-import cn.jkp.qingji.ui.theme.sectionTitle
 
 internal fun question(text: String): Pair<String,List<String>>? = try {
     val parser = JSONTokener(text)
@@ -29,7 +29,9 @@ internal fun Answer(text: String, legacyWidgets: Boolean = true, choose: (String
     val ask = remember(text, legacyWidgets) { if (legacyWidgets) question(text) else null }
     if (ask != null) {
         Text(ask.first)
-        FlowRow { ask.second.forEach { label -> OutlinedButton({ choose(label) }) { Text(label) } } }
+        DisableSelection {
+            FlowRow { ask.second.forEach { label -> OutlinedButton({ choose(label) }) { Text(label) } } }
+        }
         return
     }
     var code = false
@@ -59,16 +61,7 @@ internal fun Observation(raw: String,open: (String,Long)->Unit,
     } ?: return
     RecordSources(result,open)
     if (result.optString("audit")=="title") ReviewFooter(result,created,enabled,review)
-    result.optJSONObject("chart_spec")?.let { chart ->
-        val points = chart.getJSONArray("points")
-        val max = (0 until points.length()).maxOfOrNull { kotlin.math.abs(points.getJSONObject(it).getLong("value")) }?.coerceAtLeast(1) ?: 1
-        Text(chart.getString("label"),style=MaterialTheme.typography.sectionTitle)
-        repeat(points.length()) { i ->
-            val point = points.getJSONObject(i)
-            val value = point.getLong("value")
-            Text(point.getString("label")+"   ¥"+money(value))
-            val fraction = java.math.BigDecimal.valueOf(value).abs().divide(java.math.BigDecimal.valueOf(max),5,java.math.RoundingMode.HALF_UP)
-            Box(Modifier.fillMaxWidth(fraction.toFloat()).height(8.dp).background(MaterialTheme.colorScheme.primary))
-        }
+    remember(result) { result.optJSONObject("chart_spec")?.chartView() }?.let { chart ->
+        ChartBlock(chart, chart.styles.single())
     }
 }

@@ -10,9 +10,18 @@ import org.json.JSONObject
 internal fun ProposalBlock(block: ChatBlock.Proposal, busy: Boolean, actions: ChatActions, previous: String = "") {
     if (block.interaction.decisionStatus == "pending" && block.live.isNotEmpty()) {
         val card = block.interaction
+        if (block.review=="link") {
+            var opened by androidx.compose.runtime.saveable.rememberSaveable(block.id) { mutableStateOf(false) }
+            if (!opened) {
+                androidx.compose.material3.OutlinedButton({ opened=true }) {
+                    Text("查看并确认 · " + block.live.first().draftTitle().take(24))
+                }
+                return
+            }
+        }
         val waitingForTime = remember(block.live) { block.live.any { it.awaitingReminderTime() } }
         val needsQuestion = if (block.legacyQuestion) !previous.hasQuestion() else previous.isBlank()
-        if (!waitingForTime && needsQuestion) {
+        if (!waitingForTime && needsQuestion && (card.draftSuspended || block.live.none { it.missingRate() })) {
             Text(remember(block.live, card.draftSuspended) { block.live.question(card.draftSuspended) })
         }
         ProposalCard(
@@ -52,6 +61,13 @@ internal fun ProposalBlock(block: ChatBlock.Proposal, busy: Boolean, actions: Ch
     }
     val undo = if (canUndo && actions.undo != null && batchId != null)
         { { actions.undo.invoke(batchId) } } else null
+    if (block.review!=null) {
+        androidx.compose.foundation.layout.Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+            Text(statusLabel(block.interaction))
+            if (undo!=null) androidx.compose.material3.TextButton(onClick=undo,enabled=!busy) { Text("撤销") }
+        }
+        return
+    }
     ProposalSurface(
         block.items,
         history = block.interaction, busy = busy,

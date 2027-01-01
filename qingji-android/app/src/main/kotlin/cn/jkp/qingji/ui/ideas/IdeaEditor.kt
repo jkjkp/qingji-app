@@ -56,6 +56,7 @@ internal fun IdeaEditor(
     onClose: () -> Unit,
     onSave: (IdeaInput) -> Unit,
     modifier: Modifier = Modifier,
+    saveCount: Int = 0,
 ) {
     val zone = remember { ZoneId.systemDefault() }
     val initial = remember(originalTime) { localDateTime(originalTime, zone) }
@@ -65,8 +66,9 @@ internal fun IdeaEditor(
     var time by rememberSaveable { mutableStateOf(initialTime) }
     val title = rememberTextFieldState(originalTitle)
     val body = rememberTextFieldState(originalContent, TextRange.Zero)
-    var ids by rememberSaveable { mutableStateOf(originalTagIds) }
-    var pending by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    // 仅成功保存后将待建标签替换为实际 ID，保留正文选区和滚动位置。
+    var ids by rememberSaveable(saveCount) { mutableStateOf(originalTagIds) }
+    var pending by rememberSaveable(saveCount) { mutableStateOf(emptyList<String>()) }
     var showTags by rememberSaveable { mutableStateOf(false) }
     var showDate by rememberSaveable { mutableStateOf(false) }
     var discard by rememberSaveable { mutableStateOf(false) }
@@ -81,7 +83,7 @@ internal fun IdeaEditor(
     }
     val dateChanged = date != initialDate || time != initialTime
     val titleChanged = title.text.toString().trim() != originalTitle
-    val tagsChanged = remember(ids, pending) { pending.isNotEmpty() || ids.toSet() != originalTagIds.toSet() }
+    val tagsChanged = remember(ids, pending, originalTagIds) { pending.isNotEmpty() || ids.toSet() != originalTagIds.toSet() }
     val dirty = dateChanged || titleChanged || tagsChanged || body.text.toString() != originalContent
     BackHandler {
         if (!busy) {
@@ -162,11 +164,22 @@ internal fun IdeaEditor(
                 enabled = !busy && dirty && body.text.isNotBlank(),
                 modifier = Modifier.heightIn(min = 48.dp),
                 onClick = {
+                    focus.clearFocus()
                     // 只改正文或标签时保留原始秒、毫秒，避免误记一次时间变更。
                     val at = if (dateChanged) occurredMillis(date, time, zone) else originalTime
                     onSave(IdeaInput(body.text.toString(), at, ids.toSet(), pending, title.text.toString()))
                 },
-            ) { Text(if (busy) "保存中" else "保存") }
+            ) {
+                when {
+                    busy -> Text("保存中…")
+                    saveCount > 0 && !dirty -> {
+                        QingjiIcon(ActionIcon.Check, size = 16.dp)
+                        Spacer(Modifier.width(4.dp))
+                        Text("已保存")
+                    }
+                    else -> Text("保存")
+                }
+            }
         }
     }
     if (showTags) IdeaTagSheet(tags, ids, pending, onDismiss = { showTags = false }) { chosen, created ->

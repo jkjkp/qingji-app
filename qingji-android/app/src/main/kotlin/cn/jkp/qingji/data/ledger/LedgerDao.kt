@@ -1,6 +1,7 @@
 package cn.jkp.qingji.data.ledger
 
 import androidx.room.*
+import cn.jkp.qingji.domain.ledger.TrendSample
 import androidx.sqlite.db.SupportSQLiteQuery
 import kotlinx.coroutines.flow.Flow
 
@@ -28,6 +29,7 @@ private const val CATEGORIES = """SELECT c.id, c.name, SUM(CASE WHEN e.entry_typ
 interface LedgerDao {
     @RawQuery fun readCounts(query: SupportSQLiteQuery): LedgerCounts
     @RawQuery fun readMatches(query: SupportSQLiteQuery): List<LedgerMatch>
+    @RawQuery fun readTrendSamples(query: SupportSQLiteQuery): List<TrendSample>
     @RawQuery fun readPoints(query: SupportSQLiteQuery): List<CategoryAmount>
     @RawQuery fun readVersion(query: SupportSQLiteQuery): android.database.Cursor
 

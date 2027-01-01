@@ -1,5 +1,7 @@
 package cn.jkp.qingji.data.conversation
 
+import cn.jkp.qingji.domain.interaction.DETACHED_DRAFT_PROTOCOL
+import cn.jkp.qingji.domain.interaction.CURRENT_PROTOCOL
 import cn.jkp.qingji.data.conversation.session.SessionInteraction
 import cn.jkp.qingji.data.conversation.session.SessionMessage
 import cn.jkp.qingji.data.conversation.session.SessionProposal
@@ -53,7 +55,7 @@ internal fun SessionTurn.checkDraftVersions(rows: List<SessionProposal>) {
     val current = JSONObject(params ?: "{}").checkedProtocol()
     require(rows.all {
         val version = JSONObject(it.payload).checkedProtocol()
-        it.turnId==id && it.conversationId==conversationId && (version==3)==(current==3)
+        it.turnId==id && it.conversationId==conversationId && (version==CURRENT_PROTOCOL)==(current==CURRENT_PROTOCOL)
     }) { "这些项目与当前操作的协议不一致，请重新核对。" }
 }
 
@@ -69,7 +71,6 @@ internal suspend fun BusinessRecords.verifyDraft(rows: List<SessionProposal>) {
             val old = data.getJSONObject("before")
             val current = try { snapshot(kind,id) }
             catch (_: IllegalArgumentException) { throw IllegalArgumentException("原记录已删除，无法继续修改。") }
-            verifyTargetVersion(kind,id,data,current)
             if (current.toString() != old.toString()) {
                 val keys = (old.keys().asSequence() + current.keys().asSequence()).distinct()
                 val key = keys.firstOrNull { it != "version" && old.opt(it)?.toString() != current.opt(it)?.toString() }
@@ -82,6 +83,7 @@ internal suspend fun BusinessRecords.verifyDraft(rows: List<SessionProposal>) {
                 }.orEmpty()
                 throw DraftConflict("原记录已变化$detail，请核对后重新提议。")
             }
+            verifyTargetVersion(kind,id,data,current)
             if (item.tool == "propose_label") require(data.optLong("usage") == labelUsage(kind,id).toLong()) {
                 "引用数量已变化，请核对后重新提议。"
             }
@@ -93,7 +95,7 @@ internal suspend fun BusinessRecords.verifyDraft(rows: List<SessionProposal>) {
 
 /** 标签旧快照没有时间。新提案将读取时版本单独保存在授权范围内。 */
 internal fun BusinessRecords.verifyTargetVersion(kind: String, id: Long, data: JSONObject, actual: JSONObject) {
-    if (data.checkedProtocol()==3) require(data.exactLong("targetVersion")==targetVersion(kind,id,actual)) {
+    if (data.checkedProtocol()==CURRENT_PROTOCOL) require(data.exactLong("targetVersion")==targetVersion(kind,id,actual)) {
         "原记录已变化，请核对后重新提议。"
     }
 }
@@ -103,14 +105,6 @@ private fun SessionTransaction.focus(card: SessionInteraction, suspended: Boolea
         definition=JSONObject(card.definition).put("suspended",suspended).toString())
     record(next)
     return next
-}
-
-internal fun SessionTransaction.parkOthers(keep: String, now: Long) {
-    state.interactions.values.filter {
-        it.batchId != null && it.batchId != keep && it.type == InteractionType.Proposal &&
-            it.decisionStatus == DecisionStatus.Pending && !it.draftSuspended &&
-            state.turns[it.turnId]?.detachedDraft == true
-    }.forEach { focus(it,true,now) }
 }
 
 internal suspend fun SessionTransaction.switchDraft(
@@ -124,7 +118,6 @@ internal suspend fun SessionTransaction.switchDraft(
     }
     if (!parked) {
         records.verifyDraft(item.rows)
-        parkOthers(requireNotNull(item.card.batchId),now)
     }
     record(Touch(now,now))
     return focus(item.card,parked,now)
@@ -154,7 +147,7 @@ internal fun SessionTransaction.detach(turn: SessionTurn, rows: List<SessionProp
             status="complete", toolCallId=key, payload=result.toString(), createTime=now, updateTime=now))
     }
     val params = JSONObject(turn.params ?: "{}").put("detachedBatch",group)
-    if (params.optInt("draftProtocol")<2) params.put("draftProtocol",2)
+    if (params.checkedProtocol()<DETACHED_DRAFT_PROTOCOL) params.put("draftProtocol",DETACHED_DRAFT_PROTOCOL)
     return turn.copy(params=params.toString(),checkpointSeq=state.lastSeq).also(::record)
 }
 

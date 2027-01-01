@@ -1,5 +1,7 @@
 package cn.jkp.qingji.ui.ledger
 
+import cn.jkp.qingji.ui.components.balanceText
+
 import cn.jkp.qingji.data.ledger.CategoryAmount
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

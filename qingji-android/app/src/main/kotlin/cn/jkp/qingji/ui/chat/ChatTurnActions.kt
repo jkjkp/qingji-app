@@ -4,8 +4,8 @@ import android.content.Context
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import cn.jkp.qingji.agent.AgentRuntime
-import cn.jkp.qingji.data.conversation.isV3Question
-import cn.jkp.qingji.data.conversation.isV3
+import cn.jkp.qingji.data.conversation.isInlineQuestion
+import cn.jkp.qingji.data.conversation.usesCurrentProtocol
 import cn.jkp.qingji.data.conversation.retryOriginal
 import cn.jkp.qingji.agent.TurnCoordinator
 import cn.jkp.qingji.agent.interaction.InteractionOutcome
@@ -82,7 +82,7 @@ internal class ChatTurnActions(
 
     fun forSession(
         cid: String, follow: () -> Unit, rememberPosition: () -> Unit,
-        drafts: () -> List<ChatDraft> = { emptyList() },
+        reviews: ProposalReviewState? = null, drafts: () -> List<ChatDraft> = { emptyList() },
     ): ChatActions {
         // 只有输入框提交消费显式引用，历史重试、建议追问等不能附带它。
         fun submit(text: String, composer: Boolean) {
@@ -97,7 +97,8 @@ internal class ChatTurnActions(
                 val reference = target?.let {
                     requireNotNull(it.resolve(drafts())) { "内容已变化，请重新选择要修改的字段。" }
                 }
-                agent.begin(text, cid.takeIf { it.isNotEmpty() }, reference,suggestion=!composer).also {
+                agent.begin(text, cid.takeIf { it.isNotEmpty() }, reference,suggestion=!composer,
+                    reviewed=if (composer) reviews?.snapshot(drafts()) else null).also {
                     if (composer && state.draft == text && state.reference == target) {
                         state.draft = ""
                         state.reference = null
@@ -115,7 +116,7 @@ internal class ChatTurnActions(
             retryOriginal = { turnId, original -> startTurn(follow) {
                 require(cid.isNotEmpty() && state.selected==cid) { "会话已变化" }
                 val failed = agent.repo.turn(cid,turnId)
-                if (failed.isV3) agent.repo.retryOriginal(failed)
+                if (failed.usesCurrentProtocol) agent.repo.retryOriginal(failed)
                 else agent.begin(original,cid,suggestion=true)
             } },
             reference = { target ->
@@ -127,7 +128,7 @@ internal class ChatTurnActions(
             review = { action -> startTurn(follow) { agent.review(cid,action) } },
             skip = { row -> startTurn(follow) {
                 require(row.conversationId==cid && state.selected==cid) { "会话已变化" }
-                if (row.isV3Question) {
+                if (row.isInlineQuestion) {
                     agent.coordinator.skipQuestion(row)
                     agent.diagnostics.localAction(agent.repo,cid,row.turnId)
                 } else agent.repo.skipQuestion(cid,row.id)
@@ -149,7 +150,7 @@ internal class ChatTurnActions(
             } },
             respond = { row, text -> startTurn(follow) {
                 require(row.conversationId==cid && state.selected==cid) { "会话已变化" }
-                if (row.isV3Question) return@startTurn agent.beginOption(row,text)
+                if (row.isInlineQuestion) return@startTurn agent.beginOption(row,text)
                 when (val outcome = agent.coordinator.respond(cid, row.id,text)) {
                     is InteractionOutcome.Answer -> agent.resume(outcome.conversationId,outcome.messageId)
                     is InteractionOutcome.Continue -> agent.repo.turn(outcome.conversationId, outcome.turnId)

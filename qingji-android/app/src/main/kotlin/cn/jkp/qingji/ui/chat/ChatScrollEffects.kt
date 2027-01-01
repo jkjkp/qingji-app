@@ -12,6 +12,7 @@ private data class FollowWindow(
     val tailId: Long?,
     val endIndex: Int,
     val hasChat: Boolean,
+    val tailHeight: Int = 0,
 )
 
 @Composable
@@ -131,11 +132,16 @@ internal fun ChatScrollEffects(
             val afterPad = info.afterContentPadding
             val now = identity.copy(
                 roomPx = info.viewportSize.height - afterPad,
+                tailHeight = info.visibleItemsInfo.lastOrNull { it.key==identity.tailId }?.size ?: 0,
                 distancePx = geometry.distance(info, afterPad, list.canScrollForward),
             )
             prev = now
             val tailUnchanged = old != null && old.tailId == now.tailId && old.endIndex == now.endIndex
             when {
+                // 末条消息内展开审阅不会增加行数。仍在跟随时让按钮完整露在悬浮输入框上方。
+                old!=null && tailUnchanged && following && !hasNewer && !list.isScrollInProgress &&
+                    old.tailHeight>0 && old.tailHeight<now.tailHeight && old.distancePx<=nearTolerancePx &&
+                    now.distancePx>0 -> snapToEnd()
                 old != null && !hasNewer && now.hasChat && shouldSnapToLatest(
                     oldDistancePx = old.distancePx,
                     oldRoomPx = old.roomPx,

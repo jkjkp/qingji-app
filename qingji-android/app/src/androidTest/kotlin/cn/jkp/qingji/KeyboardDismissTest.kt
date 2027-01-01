@@ -9,7 +9,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -91,6 +93,24 @@ class KeyboardDismissTest : KeyboardTouchFixture() {
         val search = action("搜索或新建标签")
         search.assertIsDisplayed().ime(false)
         body.assertTextEquals("散步")
+    }
+
+    @Test fun ideaSaveWithKeyboardSubmitsOnceAndKeepsSelection() {
+        val at = SystemTimeProvider.nowMillis()
+        val writes = mutableListOf<String>()
+        show {
+            IdeaEditor(true, "", "", at, emptyList(), emptyList(), false, {},
+                { writes += it.content }, Modifier.fillMaxSize())
+        }
+        val body = action("想法内容")
+        body.ime(true)
+        val draft = "散步时的记录\n".repeat(60) + "最后一行"
+        body.performTextInput(draft)
+        touch(text("保存").assertIsEnabled().point())
+        body.ime(false)
+        body.assertTextEquals(draft)
+        assertEquals(TextRange(draft.length), body.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
+        assertEquals(listOf(draft), writes)
     }
 
     @Test fun tagSheetScrimKeepsSearchThenDismisses() {

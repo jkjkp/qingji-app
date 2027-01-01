@@ -12,6 +12,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.jkp.qingji.ui.theme.calendarDate
 
+internal val LocalLunarLabels = androidx.compose.runtime.compositionLocalOf { true }
+
+@Composable
+internal fun LunarLabel(date: java.time.LocalDate) {
+    if (LocalLunarLabels.current) {
+        val lunar = cn.jkp.qingji.domain.calendar.LunarCalendar.from(date) ?: return
+        Text(lunar.shortLabel, maxLines = 1, style = MaterialTheme.typography.labelSmall,
+            color = if (lunar.festival == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
+    }
+}
+
 @Composable
 internal fun CalendarDayNumber(day: Int, today: Boolean, color: Color, modifier: Modifier, minimum: Dp) {
     val style = MaterialTheme.typography.calendarDate(today)

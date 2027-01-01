@@ -1,5 +1,6 @@
 package cn.jkp.qingji.data.conversation
 
+import cn.jkp.qingji.domain.interaction.CURRENT_PROTOCOL
 import cn.jkp.qingji.data.conversation.session.Rename
 import cn.jkp.qingji.data.conversation.session.SessionTransaction
 import cn.jkp.qingji.data.conversation.session.SessionTurn
@@ -7,15 +8,6 @@ import cn.jkp.qingji.domain.interaction.DecisionStatus
 import java.time.ZoneId
 import java.util.UUID
 import org.json.JSONObject
-
-internal fun JSONObject.checkedProtocol(): Int {
-    if (!has("draftProtocol")) return 0
-    val version = opt("draftProtocol")
-    require(version is Int && version in 1..3) { "暂不支持该对话版本，请更新应用。" }
-    return version
-}
-
-internal val SessionTurn.isV3 get() = JSONObject(params ?: "{}").checkedProtocol()==3
 
 /** 原文和替换关系在同一条文件事务中落盘。事务失败时旧回合仍可继续，网络取消只在提交后发出。 */
 internal suspend fun TurnRepository.acceptInput(
@@ -33,21 +25,32 @@ internal suspend fun TurnRepository.acceptInput(
     val target = options.optJSONObject("draftTarget")
     val card = if (target==null) null else requireNotNull(state.referencedInteraction(raw)) { "引用已变化，请重新核实。" }
     if (card!=null && target!!.has("item")) require(state.requireDraft(card).rows.any { it.id==target.getLong("item") })
-    if (new) record(Rename(text.trim().take(36),now,provisional=true))
+    val title = text.trim().take(36)
+    val greeting = Regex("(?i)(?:你好[呀啊]?|您好|嗨|在吗|早上好|hi|hello)[！!？?。 ]*")
+    if (new) record(Rename(title,now,provisional=greeting.matches(title)))
+    else if (state.provisionalTitle && greeting.matches(state.title.orEmpty()) && !greeting.matches(title)) {
+        val topic = title.substringBefore('，').substringBefore('。').trim()
+        if (topic.isNotEmpty()) record(Rename(topic,now))
+    }
     val prior = state.activeTurn
     if (prior != null) {
-        val legacyQuestion = state.question()?.takeIf { it.turnId==prior.id }
+        val legacyQuestion = state.interactions.values.lastOrNull { it.turnId==prior.id && it.pendingHistoricalQuestion() }
         val operations = state.proposals.values.filter { it.turnId==prior.id }
         val placed = operations.filter { it.status=="placed" }
         when {
-            prior.status=="waiting_user" && placed.isNotEmpty() -> detach(prior,placed,now)
+            prior.status=="waiting_user" && placed.isNotEmpty() -> {
+                detach(prior,placed,now)
+                state.interactions.values.singleOrNull { it.batchId==placed.first().batchId && it.turnId==prior.id }
+                    ?.takeIf { it.blocking }?.let { record(it.copy(blocking=false)) }
+            }
             prior.status=="waiting_user" && legacyQuestion!=null -> with(this@acceptInput) {
-                tx.closeQuestion(legacyQuestion,DecisionStatus.Superseded)
+                tx.closeQuestion(legacyQuestion,skipped=false)
+                if (state.activeTurn==prior) checkpointIn(tx,prior,"terminal",emptyList())
             }
             prior.captureId!=null && (prior.status=="running" || prior.lastError!=null && state.readingCapture(prior)) ->
                 interruptIn(tx,prior.id,true)
             // 执行结果可能已落盘，回合仍在生成最后说明。只合并尚未产生自身提案的输入。
-            prior.status=="running" && prior.isV3 && operations.isEmpty() -> {
+            prior.status=="running" && prior.usesCurrentProtocol && operations.isEmpty() -> {
                 val previous = JSONObject(prior.params!!).put("mergedInto",state.maxTurn+1)
                 record(prior.copy(status="terminal",abortRequested=true,params=previous.toString(),updateTime=now))
             }
@@ -62,7 +65,7 @@ internal suspend fun TurnRepository.acceptInput(
     if (pending.isNotEmpty()) options.put("pendingAtInput",org.json.JSONArray(pending.map { item ->
         JSONObject().put("interactionId",item.id).put("messageId",item.messageId).put("revision",item.revision)
     }))
-    if (state.interactions.values.any { it.isV3Question && it.decisionStatus==DecisionStatus.Pending })
+    if (state.interactions.values.any { it.isInlineQuestion && it.decisionStatus==DecisionStatus.Pending })
         options.put("openQuestionAtInput",true)
     options.put("clientMessageId",key).put("zone",options.optString("zone").ifBlank { ZoneId.systemDefault().id })
         .put("inputSeq",state.lastSeq+1)
@@ -77,7 +80,7 @@ internal suspend fun TurnRepository.bindModel(
 ): SessionTurn = storage.change(turn.conversationId,clock) {
     require(state.turns[turn.id]==turn && (state.activeTurn==null || state.activeTurn==turn))
     require(turn.status in setOf("running","waiting_user") && !turn.detachedDraft && !turn.abortRequested)
-    require(turn.isV3 && params.checkedProtocol()==3 && state.proposals.values.none { it.turnId==turn.id })
+    require(turn.usesCurrentProtocol && params.checkedProtocol()==CURRENT_PROTOCOL && state.proposals.values.none { it.turnId==turn.id })
     val bound = JSONObject(turn.params!!)
     bound.remove("deferredRead")
     // 只替换当前选择提供的配置。原始输入、来源、版本与先前的权限限制都由文件事务保留。
@@ -95,7 +98,7 @@ internal suspend fun TurnRepository.bindModel(
 /** 继续同一条失败请求。原选项、字段引用与发送时区绑定原始记录，不能重放已提交操作。 */
 internal suspend fun TurnRepository.retryOriginal(turn: SessionTurn): SessionTurn =
     storage.change(turn.conversationId,clock) {
-        require(turn.isV3 && turn.status=="terminal" && !turn.abortRequested && turn.captureId==null &&
+        require(turn.usesCurrentProtocol && turn.status=="terminal" && !turn.abortRequested && turn.captureId==null &&
             state.pendingTurn==null && turn.id==state.maxTurn && state.turns[turn.id]==turn &&
             state.proposals.values.none { it.turnId==turn.id } &&
             state.interactions.values.none { it.turnId==turn.id }) { "请求已经变化，请重新核实。" }
@@ -104,14 +107,14 @@ internal suspend fun TurnRepository.retryOriginal(turn: SessionTurn): SessionTur
             ?.let { state.bodies.read(listOf(it)).single().payload }?.let(::JSONObject)?.optBoolean("retryWrite")
         require(!turn.lastError.isNullOrBlank() || retryWrite==true) { "这次请求已完成。" }
         val params = JSONObject(turn.params!!)
-        val input = requireNotNull(state.proposalInput(turn,true))
+        val input = requireNotNull(state.proposalInput(turn))
         require(input.id==state.messages.values.lastOrNull { it.role=="user" }?.id)
         if (params.has("draftTarget")) require(state.referencedInteraction(turn.params)!=null) {
             "引用已变化，请重新核实。"
         }
         if (input.actionKey!=null) {
             val card = requireNotNull(state.interactions[input.interactionId])
-            require(card.isV3Question && card.responseMessageId==input.id && card.responseKey==input.actionKey &&
+            require(card.isInlineQuestion && card.responseMessageId==input.id && card.responseKey==input.actionKey &&
                 card.decisionStatus==DecisionStatus.Answered && input.replyToMessageId==card.messageId)
             input.optionTargets()?.forEach { target ->
                 val selected = requireNotNull(state.interactions[target.interactionId])

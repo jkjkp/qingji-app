@@ -44,7 +44,8 @@ class ProposalLayoutTest {
         }
         // 2026-12-14 统一确认卡布局时日期与时刻间距收为两个空格，同步断言。
         val fields = listOf("打印报告", "2026-12-14  09:00", "已开启")
-        fun bounds() = fields.map { compose.onNodeWithText(it).fetchSemanticsNode().boundsInRoot }
+        // 可交互行会合并子节点。只比较文字本身的位置，避免把整行触控区域当成文本。
+        fun bounds() = fields.map { compose.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot }
         val initial = bounds()
         compose.onAllNodes(isToggleable()).assertCountEquals(0)
         compose.onNodeWithText("新增待办").assertDoesNotExist()

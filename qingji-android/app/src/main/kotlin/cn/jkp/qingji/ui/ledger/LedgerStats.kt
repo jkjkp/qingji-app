@@ -1,5 +1,7 @@
 package cn.jkp.qingji.ui.ledger
 
+import cn.jkp.qingji.ui.components.balanceText
+import cn.jkp.qingji.ui.components.balanceColor
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -13,7 +15,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -143,13 +144,6 @@ internal fun StatsCard(tag: String, content: @Composable ColumnScope.() -> Unit)
         Column(Modifier.padding(QingjiSpacing.CardPadding), verticalArrangement = Arrangement.spacedBy(10.dp),
             content = content)
     }
-}
-
-@Composable
-internal fun balanceColor(value: Long): Color = when {
-    value > 0 -> incomeColor()
-    value < 0 -> expenseColor()
-    else -> MaterialTheme.colorScheme.onSurface
 }
 
 private val OverviewMinAmount = 14.sp

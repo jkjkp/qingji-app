@@ -6,6 +6,9 @@ import cn.jkp.qingji.data.task.TaskCompletion
 import cn.jkp.qingji.data.task.TaskRepository
 import cn.jkp.qingji.domain.time.TimeProvider
 import cn.jkp.qingji.domain.task.TaskSchedule
+import cn.jkp.qingji.data.ledger.copyFx
+import cn.jkp.qingji.data.ledger.prepareFx
+import cn.jkp.qingji.data.ledger.resolveFx
 import cn.jkp.qingji.data.ledger.DeletedEntry
 import cn.jkp.qingji.data.ledger.LedgerInput
 import cn.jkp.qingji.data.ledger.LedgerRepository
@@ -25,6 +28,9 @@ internal class BusinessRecords(private val db: QingjiDatabase, private val time:
     val tasks = TaskRepository(db,time)
     val ledger = LedgerRepository(db,time)
     val ideas = IdeaRepository(db,time)
+
+    suspend fun prepareFx(args: JSONObject, before: JSONObject?, fallback: Long) =
+        ledger.exchangeRates.prepareFx(args,before,fallback)
 
     fun uniqueTaskTitle(snapshot: JSONObject) = db.tasks().countActiveTitle(snapshot.getString("title"))==1
 
@@ -48,6 +54,7 @@ internal class BusinessRecords(private val db: QingjiDatabase, private val time:
                 data.put("amount",money(amountFen)).put("type",entryType).put("refund",isRefund).put("note",note.orEmpty())
                     .put("category",requireNotNull(db.ledgerCategories().find(categoryId)).name).put("timestamp",occurredTime).put("version",updateTime)
                 if (title != null) data.put("title", title)
+                fxSnapshot?.let { data.copyFx(cn.jkp.qingji.domain.ledger.ForeignMoney.decode(it).verify(amountFen)) }
             }
             "idea" -> with(requireNotNull(db.ideas().find(id)?.takeUnless { it.isDeleted })) {
                 data.put("content",content).put("timestamp",occurredTime).put("version",updateTime)
@@ -192,13 +199,15 @@ internal class BusinessRecords(private val db: QingjiDatabase, private val time:
         if (kind != "task" && kind != "category" && kind != "tag") {
             if (data.has("occurred")) data.put("timestamp",LocalDateTime.parse(data.getString("occurred")).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
             if (!data.has("timestamp")) data.put("timestamp",time.nowMillis())
+            if (kind == "entry") ledger.exchangeRates.resolveFx(data,before,changed)
         }
     }
 
     suspend fun save(kind: String, id: Long?, a: JSONObject): Long = when(kind) {
         "task" -> checkNotNull(tasks.saveRecord(id,task(a)))
         "entry" -> ledger.save(id, LedgerInput(a.getString("type"),a.optBoolean("refund"),a.getString("amount"),
-            requireNotNull(db.ledgerCategories().findName(a.getString("category"))).id,a.optString("note"),a.getLong("timestamp"),a.optString("title")))
+            requireNotNull(db.ledgerCategories().findName(a.getString("category"))).id,a.optString("note"),a.getLong("timestamp"),a.optString("title"),
+            cn.jkp.qingji.domain.ledger.ForeignMoney.from(a)?.json()?.toString()))
         "idea" -> {
             val ids = a.optJSONArray("tagIds") ?: JSONArray()
             ideas.save(id,IdeaInput(a.getString("content"),a.getLong("timestamp"),

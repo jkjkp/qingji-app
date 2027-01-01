@@ -97,6 +97,10 @@ private fun RowContent(
             style = MaterialTheme.typography.bodyMedium,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
+        entry.fxSnapshot?.let { value ->
+            Text(remember(value) { cn.jkp.qingji.domain.ledger.ForeignMoney.decode(value).originalText },
+                style = MaterialTheme.typography.metadata, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 text = time, style = MaterialTheme.typography.metadata,

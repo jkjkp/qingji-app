@@ -1,5 +1,7 @@
 package cn.jkp.qingji.ui.ledger
 
+import cn.jkp.qingji.ui.components.balanceText
+import cn.jkp.qingji.ui.components.balanceColor
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text

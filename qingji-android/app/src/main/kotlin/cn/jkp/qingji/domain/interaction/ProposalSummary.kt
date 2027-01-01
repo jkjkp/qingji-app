@@ -101,12 +101,24 @@ internal fun proposalDisplay(
     }
     val action = actionName(tool)
     val heading = if (tool == "complete_task") completionHeading(payload.proposalAction(tool)) else action + kind
-    val flags = payload.opt("draftProtocol") == 3 && targetType == "task" && !next.has("reminderPlan")
+    val flags = payload.opt("draftProtocol") == CURRENT_PROTOCOL && targetType == "task" && !next.has("reminderPlan")
     val times = if (flags) next.booleanReminderTimes(defaultTime) else emptyMap()
     val prior = if (flags && tool == "propose_edit") old.booleanReminderTimes(defaultTime) else emptyMap()
     ProposalDisplay(heading,buildList {
         if (payload.has("period")) add(ProposalDetail(null,"时段",payload.getString("period")+"（未指定时刻）"))
+        val pending = targetType == "entry" && next.optBoolean("fxPending")
+        val fx = if (targetType == "entry" && !pending) cn.jkp.qingji.domain.ledger.ForeignMoney.from(next) else null
         labels.forEach { (key, label) ->
+            if (key=="amount" && pending) {
+                addAll(next.pendingQuote())
+                return@forEach
+            }
+            if (key=="amount" && fx != null) {
+                add(ProposalDetail("amount", "金额（元）", (if (fx.automatic) "约 " else "") + next.getString("amount")))
+                add(ProposalDetail("originalAmount", "原币", fx.originalText))
+                add(ProposalDetail(null, if (fx.rate == null) "换算方式" else "汇率", fx.rateText))
+                return@forEach
+            }
             if (next.has("reminderPlan") && key.endsWith("Reminder")) return@forEach
             if (next.has(key) && (next.optString(key).isNotBlank() || old.optString(key).isNotBlank())) {
                 val after = times[key] ?: value(next,key,defaultTime)
@@ -116,6 +128,11 @@ internal fun proposalDisplay(
         }
     })
 }.getOrDefault(ProposalDisplay("待确认变更"))
+
+private fun JSONObject.pendingQuote() = listOf(
+    ProposalDetail("originalAmount","原币",getString("currency")+" "+getString("originalAmount")),
+    ProposalDetail(null,"汇率","暂未获取，尚未折算人民币"),
+)
 
 fun proposalSummary(payloadJson: String, tool: String, targetType: String?): String =
     proposalDisplay(payloadJson,tool,targetType).summary
@@ -136,6 +153,11 @@ private fun entryDiff(old: JSONObject, next: JSONObject, fill: Boolean) =
     if (fill && next.optString("title").isBlank()) add(ProposalDetail("title","标题","待补充，请编辑后选择"))
     else changed.forEach { (key,label) ->
         add(ProposalDetail(key,if (key=="amount") "金额" else label,field(old,key)+" → "+field(next,key)))
+    }
+    if (next.optBoolean("fxPending")) addAll(next.pendingQuote())
+    else cn.jkp.qingji.domain.ledger.ForeignMoney.from(next)?.let { fx ->
+        add(ProposalDetail("originalAmount","原币",fx.originalText))
+        add(ProposalDetail(null,if (fx.rate==null) "换算方式" else "汇率",fx.rateText))
     }
     if (context.isNotEmpty()) add(ProposalDetail(null,"原账目",context.joinToString(" · ")))
     if (fill && old.optString("note").isNotBlank()) add(ProposalDetail("note","备注",field(old,"note")))

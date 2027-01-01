@@ -59,30 +59,28 @@ class IdeaRepository(
         IdeaWithTags(idea, tags.assignments(id))
     }
 
-    suspend fun save(id: Long?, input: IdeaInput): Long = db.withTransaction {
+    suspend fun save(id: Long?, input: IdeaInput): Long = saveWithTags(id, input).idea.id
+
+    /** 编辑器以本次事务实际写入的记录和标签为准，避免提交后再查一次。 */
+    internal suspend fun saveWithTags(id: Long?, input: IdeaInput): IdeaWithTags = db.withTransaction {
         validateContent(input.content)
         val old = id?.let { requireNotNull(ideas.find(it)) { "想法已不存在" } }
         require(old == null || !old.isDeleted) { "想法已删除" }
         val title = normalizeIdeaTitle(input.title)
         val now = time.nowMillis()
-        val ideaId = if (old == null) {
-            ideas.insert(
-                IdeaEntity(
-                    content = input.content, title = title, occurredTime = input.occurredTime,
-                    createTime = now, updateTime = now,
-                ),
+        val saved = if (old == null) {
+            val newIdea = IdeaEntity(
+                content = input.content, title = title, occurredTime = input.occurredTime,
+                createTime = now, updateTime = now,
             )
+            newIdea.copy(id = ideas.insert(newIdea))
         } else {
-            check(
-                ideas.update(
-                    old.copy(
-                        content = input.content, title = title, occurredTime = input.occurredTime,
-                        updateTime = maxOf(now, old.updateTime),
-                    ),
-                ) == 1,
-            )
-            old.id
+            old.copy(
+                content = input.content, title = title, occurredTime = input.occurredTime,
+                updateTime = maxOf(now, old.updateTime),
+            ).also { check(ideas.update(it) == 1) }
         }
+        val ideaId = saved.id
 
         val previous = tags.assignments(ideaId)
         val current = previous.map { it.tagId }.toSet()
@@ -135,7 +133,7 @@ class IdeaRepository(
         }
         activity.record(ActivityKind.IDEA, if (old == null) ActivityAction.CREATE else ActivityAction.UPDATE,
             ideaId, ideaSnapshot(title, input.content, assigned, changes))
-        ideaId
+        IdeaWithTags(saved, assigned)
     }
 
     /** 有标题时标题作主行、正文作补充；无标题保持一致，旧活动快照可继续展示。 */

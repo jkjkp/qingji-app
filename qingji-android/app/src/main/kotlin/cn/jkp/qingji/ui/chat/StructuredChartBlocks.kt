@@ -9,6 +9,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
+import cn.jkp.qingji.domain.ledger.TrendMetric
+import cn.jkp.qingji.ui.components.AnalysisBar
+import cn.jkp.qingji.ui.components.TrendCanvas
+import cn.jkp.qingji.ui.components.TrendLegend
+import cn.jkp.qingji.ui.components.TrendPoint
+import cn.jkp.qingji.ui.components.TrendReadout
+import cn.jkp.qingji.ui.theme.expenseColor
+import cn.jkp.qingji.ui.theme.incomeColor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,13 +28,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cn.jkp.qingji.domain.structured.CatalogView
 import cn.jkp.qingji.domain.structured.ChartStyle
@@ -34,7 +41,6 @@ import cn.jkp.qingji.domain.structured.formatBasisPoints
 import cn.jkp.qingji.domain.structured.tableView
 import kotlin.math.abs
 import cn.jkp.qingji.ui.theme.metadata
-import cn.jkp.qingji.ui.theme.smallMetadata
 import cn.jkp.qingji.ui.theme.SecondaryActionWeight
 
 /**
@@ -82,12 +88,8 @@ internal fun ChartBlock(view: CatalogView, style: ChartStyle, columns: List<Stri
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 when (style) {
-                    ChartStyle.Bar -> BarChart(points)
-                    ChartStyle.Line -> {
-                        LineChart(points)
-                        Text(summary, style = MaterialTheme.typography.smallMetadata,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    ChartStyle.Bar -> BarChart(view, points)
+                    ChartStyle.Line, ChartStyle.Grouped, ChartStyle.Diverging -> TrendChart(view, style, points)
                     ChartStyle.Pie -> PieChart(points)
                 }
             }
@@ -96,75 +98,44 @@ internal fun ChartBlock(view: CatalogView, style: ChartStyle, columns: List<Stri
 }
 
 @Composable
-private fun BarChart(points: List<DisplayPoint>) {
+private fun BarChart(view: CatalogView, points: List<DisplayPoint>) {
     val largest = points.maxOf { abs(it.value.toDouble()) }.coerceAtLeast(1.0)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        points.forEach { point ->
-            val fraction = (abs(point.value.toDouble()) / largest).toFloat()
-            val tint = if (point.value < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(point.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    Text(point.text + (point.shareBp?.let { "  ·  " + formatBasisPoints(it) } ?: ""),
-                        Modifier.widthIn(max = 190.dp), textAlign = TextAlign.End,
-                        style = MaterialTheme.typography.labelLarge)
-                }
-                Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.065f))) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(fraction)
-                        .background(tint, RoundedCornerShape(50)))
-                }
-            }
+    points.forEachIndexed { index, point ->
+        val incoming = when (view.alias) {
+            "cash_flow" -> index % 2 == 0 // 每期固定为收入、支出两行
+            "income_trend" -> true
+            else -> point.value < 0
         }
+        AnalysisBar(point.label, point.text, point.shareBp?.let(::formatBasisPoints),
+            (abs(point.value.toDouble()) / largest).toFloat(), if (incoming) incomeColor() else expenseColor(),
+            "chart-bar-$index")
     }
 }
 
 @Composable
-private fun LineChart(points: List<DisplayPoint>) {
-    val color = MaterialTheme.colorScheme.tertiary
-    val zero = MaterialTheme.colorScheme.outlineVariant
-    Canvas(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 6.dp).height(120.dp).testTag("structured-line")) {
-        val values = points.map { it.value.toFloat() }
-        val min = values.min()
-        val max = values.max()
-        val span = (max - min).takeIf { it != 0f } ?: 1f
-        fun x(index: Int) = if (points.size == 1) size.width / 2f else size.width * index / (points.size - 1)
-        fun y(value: Float) = if (min == max) size.height / 2f else size.height - (value - min) / span * size.height
-        for (step in 1..3) {
-            val gridY = size.height * step / 4f
-            drawLine(zero, Offset(0f, gridY), Offset(size.width, gridY), 1.dp.toPx())
-        }
-        drawLine(zero, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
-        if (min < 0f && max > 0f) drawLine(zero, Offset(0f, y(0f)), Offset(size.width, y(0f)), 1.dp.toPx())
-        val path = Path()
-        points.indices.forEach { index ->
-            val point = Offset(x(index), y(values[index]))
-            if (index == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
-        }
-        drawPath(path, color, style = Stroke(width = 2.dp.toPx()))
-        points.indices.forEach { index ->
-            drawCircle(color, radius = 3.dp.toPx(), center = Offset(x(index), y(values[index])))
-        }
+private fun TrendChart(view: CatalogView, style: ChartStyle, points: List<DisplayPoint>) {
+    val metric = when {
+        style == ChartStyle.Grouped -> TrendMetric.COMPARE
+        style == ChartStyle.Diverging || view.alias == "balance" -> TrendMetric.NET
+        view.alias == "income_trend" -> TrendMetric.INCOME
+        else -> TrendMetric.EXPENSE
     }
-    Row(Modifier.fillMaxWidth()) {
-        points.forEach { point ->
-            Text(
-                point.label,
-                style = MaterialTheme.typography.smallMetadata,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f),
-            )
-        }
+    val series = remember(points) {
+        points.map { TrendPoint(it.label.substringBefore(" 至 "), it.label, it.value, it.income ?: 0) }
     }
+    var selected by rememberSaveable(view, style) {
+        mutableIntStateOf(series.indices.maxBy { maxOf(abs(series[it].value), series[it].income) })
+    }
+    if (metric == TrendMetric.COMPARE) TrendLegend("支出", "收入")
+    if (style == ChartStyle.Diverging) TrendLegend("负结余", "正结余")
+    TrendCanvas(series, metric, selected, { selected = it }, view.label, bars = style != ChartStyle.Line)
+    TrendReadout(series, metric, selected, { selected = it })
 }
 
 @Composable
 private fun PieChart(points: List<DisplayPoint>) {
     val palette = listOf(
-        MaterialTheme.colorScheme.tertiary,
+        expenseColor(),
         MaterialTheme.colorScheme.primary,
         MaterialTheme.colorScheme.error,
         MaterialTheme.colorScheme.onSurfaceVariant,

@@ -54,7 +54,7 @@ import androidx.room.RoomDatabase
         SessionIndexEntity::class, AgentExecution::class,
         LlmProviderEntity::class, LlmModelEntity::class,
     ],
-    version = 17,
+    version = 18,
     exportSchema = true,
 )
 abstract class QingjiDatabase : RoomDatabase() {
@@ -71,6 +71,7 @@ abstract class QingjiDatabase : RoomDatabase() {
     abstract fun llmConfig(): LlmConfigDao
 
     private var sessionPreferences: DataStore<Preferences>? = null
+    internal var exchangeRates = cn.jkp.qingji.data.ledger.ExchangeRates(cn.jkp.qingji.domain.time.SystemTimeProvider)
     internal suspend fun defaultReminderPlan(): ReminderPlan? =
         sessionPreferences?.data?.first()?.get(reminderDefaultsKey)?.let(ReminderPlan::decode)
 
@@ -89,7 +90,7 @@ abstract class QingjiDatabase : RoomDatabase() {
         fun getInstance(context: Context): QingjiDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext, QingjiDatabase::class.java, "qingji.db",
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17).addCallback(LEDGER_CREATE_CALLBACK).build().also {
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18).addCallback(LEDGER_CREATE_CALLBACK).build().also {
                 val app = context.applicationContext
                 it.sessionDirectory = app.filesDir
                 it.sessionPreferences = app.settingsStore

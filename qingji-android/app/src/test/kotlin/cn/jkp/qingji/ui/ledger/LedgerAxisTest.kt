@@ -1,5 +1,7 @@
 package cn.jkp.qingji.ui.ledger
 
+import cn.jkp.qingji.ui.components.chartTicks
+
 import org.junit.Assert.*
 import org.junit.Test
 import java.math.BigDecimal

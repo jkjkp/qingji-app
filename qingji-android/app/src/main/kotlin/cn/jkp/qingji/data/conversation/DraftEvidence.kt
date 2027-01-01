@@ -14,10 +14,10 @@ internal fun JSONObject.exactLong(key: String): Long {
     return (n as Number).toLong()
 }
 
-internal fun SessionState.proposalInput(turn: SessionTurn, v3: Boolean): SessionMessage? {
-    val seq = if (v3) JSONObject(turn.params ?: "{}").optLong("inputSeq") else 0L
-    val input = messages.values.lastOrNull {
-        it.turnId==turn.id && it.role=="user" && it.kind=="message" && (seq==0L || it.seq==seq)
+internal fun SessionState.proposalInput(turn: SessionTurn): SessionMessage? {
+    val seq = JSONObject(turn.params ?: "{}").optLong("inputSeq")
+    val input = turnInputs(turn).lastOrNull {
+        it.turnId==turn.id && it.seq==seq && it.status=="complete"
     } ?: return null
     return bodies.read(listOf(input)).single()
 }
@@ -38,7 +38,7 @@ internal fun SessionState.fieldEvidence(
         require(item.keys().asSequence().all { it=="source" || it=="messageId" }) { "字段来源格式无效。" }
         val message = if (source=="model" && !item.has("messageId")) input else messages[item.exactLong("messageId")]
         require(message!=null && message.conversationId==id && message.role=="user" &&
-            message.kind=="message" && message.status=="complete" && message.seq<=input.seq && message.turnId !in deferred) {
+            (message.kind=="message" || message.id==input.id && message.isOriginalInput(this)) && message.status=="complete" && message.seq<=input.seq && message.turnId !in deferred) {
             "字段引用的原话不存在或不属于当前请求。"
         }
         facts.put(key,JSONObject().put("source",source).put("messageId",message.id))
@@ -51,7 +51,7 @@ internal fun SessionState.fieldEvidence(
 internal val taskFields = setOf("title","note","startDate","startTime","dueDate","dueTime",
     "startReminder","dueReminder","reminderPlan","repeatRule")
 internal val draftFields = mapOf(
-    "task" to taskFields, "entry" to setOf("category","amount","title","note","occurred","type","refund"),
+    "task" to taskFields, "entry" to setOf("category","amount","title","note","occurred","type","refund") + cn.jkp.qingji.domain.ledger.fxInputs,
     "category" to setOf("name"), "tag" to setOf("name"), "idea" to setOf("content","title","tags","occurred"),
 )
 internal val draftFlags = setOf("startReminder","dueReminder","refund","undone")
@@ -117,7 +117,7 @@ internal class DraftEvidence(
         after.remove("kind")
         if (call.name=="propose_delete" || call.name=="propose_label") return
         if (kind=="entry") {
-            parseAmountFen(after.getString("amount"))
+            if (after.has("amount")) parseAmountFen(after.getString("amount"))
             require(after.optString("type") in setOf("expense","income"))
         }
         if (kind=="idea") validateContent(after.getString("content"))

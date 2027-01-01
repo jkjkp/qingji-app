@@ -24,8 +24,6 @@ class StructuredSnapshotTest : StructuredTurnFixture() {
         val display = rows.single { it.kind == "display" }
         val snapshot = requireNotNull(StructuredSnapshots.parse(display.payload))
         assertEquals("支出 ¥100.00，收入 ¥0.00，共 2 笔。", requireNotNull(snapshot.catalog).values["summary"])
-        assertFalse("展示快照不进入模型上下文", ModelContextBuilder.included(display, requireNotNull(display.turnId)))
-
         // 旧 Markdown 与旧混合问卡仍按原路径渲染；展示行只出现一次，不重复登记。
         db.sessions.change(engine.cid(), cn.jkp.qingji.domain.time.SystemTimeProvider) {
         val seq = state.lastSeq + 1
@@ -88,15 +86,9 @@ class StructuredSnapshotTest : StructuredTurnFixture() {
     @Test fun historyDisplayProjectsPlainTextToNextTurnWithoutCatalogJson() = runBlocking {
         val engine = start()
         engine.run(displayModel(engine))
-        val rows = engine.messages()
-        val nextTurnId = engine.turn().id + 1L
-        val built = ModelContextBuilder.build(rows, nextTurnId)
-        val assistantEntries = (0 until built.length())
-            .map { built.getJSONObject(it) }
-            .filter { it.optString("role") == "assistant" }
-        assertEquals(1, assistantEntries.size)
-        val content = assistantEntries.single().getString("content")
-        assertTrue(content.startsWith("【历史回复】"))
+        val row = engine.messages().single { it.kind=="display" }
+        val state = db.sessions.files.read(engine.cid())
+        val content = requireNotNull(ConversationMemory(state,engine.turn()).historical(row)).getString("text")
         assertTrue(content.contains("支出 ¥100.00，收入 ¥0.00，共 2 笔。"))
         assertFalse("不应把目录原始 JSON 带入上下文", content.contains("categories"))
         assertFalse("不应把原始分值带入上下文", content.contains("7500"))

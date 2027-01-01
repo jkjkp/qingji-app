@@ -1,6 +1,6 @@
 package cn.jkp.qingji.ui.chat
 
-import cn.jkp.qingji.data.conversation.isV3Question
+import cn.jkp.qingji.data.conversation.isInlineQuestion
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -10,6 +10,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -134,7 +136,7 @@ internal fun chatAtRoot(kind: String, history: Boolean): Boolean = kind.isEmpty(
     }
     val chat = window?.chat?.entries ?: snapshot?.entries.orEmpty()
     val hasEarlier = window?.earlier==true
-    val question = interactions.lastOrNull { !it.isV3Question && it.decisionStatus == "pending" && it.type in setOf("choice", "input") }
+    val question = interactions.lastOrNull { !it.isInlineQuestion && it.decisionStatus == "pending" && it.type in setOf("choice", "input") }
     LaunchedEffect(cid, question?.id) { state.amountQuestion = null }
     val blocked = interactions.any { it.decisionStatus=="pending" && it.blocking }
     fun latest() {
@@ -142,9 +144,10 @@ internal fun chatAtRoot(kind: String, history: Boolean): Boolean = kind.isEmpty(
         following = true
     }
     val drafts = remember(cid, interactions, slice?.cards) { slice?.chatDrafts(cid).orEmpty() }
+    val reviews = remember(cid) { ProposalReviewState() }
     val currentDrafts = rememberUpdatedState(drafts)
     val actions = remember(turns, cid, list, followState) {
-        turns.forSession(cid, ::latest, ::rememberPosition) { currentDrafts.value }
+        turns.forSession(cid, ::latest, ::rememberPosition,reviews=reviews) { currentDrafts.value }
     }
     LaunchedEffect(cid) {
         if (!busy) {
@@ -236,10 +239,12 @@ internal fun chatAtRoot(kind: String, history: Boolean): Boolean = kind.isEmpty(
                     }
                 }
                 itemsIndexed(chat, key = { _, it -> it.id }, contentType = { _, it -> it.role }) { index, message ->
-                    ChatMessageItem(message, busy, blocked, actions, leadingTurnGap = index > 0 && message.user && message.replyTo == null)
+                    CompositionLocalProvider(LocalProposalReview provides reviews) {
+                        ChatMessageItem(message, busy, blocked, actions, leadingTurnGap = index > 0 && message.user && message.replyTo == null)
+                    }
                 }
                 if (laterStatus) item(key = "chat-later") { HistoryStatus(pager,false) }
-                if (busy) item(key = "chat-streaming") { StreamingTurnFooter(active = activeTurn == (cid to turn?.id), coordinator = coordinator) }
+                if (busy) item(key = "chat-streaming") { ReplyWaitingDots() }
                 val active = turn?.takeIf { it.conversationId==cid }
                 if (showContinue && active != null) item {
                     PausedTurn(active, { turns.resume(active, ::latest) }, { turns.endPause(active) })
@@ -274,6 +279,7 @@ internal fun chatAtRoot(kind: String, history: Boolean): Boolean = kind.isEmpty(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .onSizeChanged { composerHeightPx = it.height }
+                    .onGloballyPositioned { reviews.composerTop = it.boundsInWindow().top }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             )
         }

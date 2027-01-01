@@ -1,5 +1,6 @@
 package cn.jkp.qingji.data.conversation
 
+import cn.jkp.qingji.domain.interaction.CURRENT_PROTOCOL
 import cn.jkp.qingji.data.conversation.session.SessionInteraction
 import cn.jkp.qingji.data.conversation.session.SessionMessage
 import cn.jkp.qingji.data.conversation.session.SessionState
@@ -10,7 +11,7 @@ import cn.jkp.qingji.domain.interaction.InteractionType
 import java.util.UUID
 import org.json.JSONObject
 
-internal fun SessionMessage.isV3Input() = role=="user" && (kind=="message" || kind=="interaction_response")
+internal fun SessionMessage.isConversationInput() = role=="user" && (kind=="message" || kind=="interaction_response")
 
 /** 仅使用持久化的单向合并关系，不能按时间、相邻序号或相同文字猜测。 */
 internal fun SessionTurn.mergedSuccessor(): Long? {
@@ -36,14 +37,19 @@ internal fun SessionState.deferredInputTurns(): Set<Long> = withMergedPredecesso
 )
 
 /** 投影和事务共用本次输入范围。连发只沿会话里已记录的替换链回溯，保留每条用户消息自己的 ID。 */
-internal fun SessionState.v3TurnInputs(
+internal fun SessionState.turnInputs(
     turn: SessionTurn, params: JSONObject = JSONObject(turn.params ?: "{}"),
 ): List<SessionMessage> {
     require(turn.conversationId==id)
     val merged = withMergedPredecessors(setOf(turn.id))
     val upper = params.optLong("inputSeq",Long.MAX_VALUE)
+    if (params.has("historyInputId")) {
+        val source = messages[params.exactLong("historyInputId")]
+        require(source!=null && source.turnId==turn.id && source.seq==upper && source.isOriginalInput(this))
+        return listOf(source)
+    }
     return messages.values.filter {
-        it.turnId in merged && it.seq <= upper && it.isV3Input() && (it.actionKey==null ||
+        it.turnId in merged && it.seq <= upper && it.isConversationInput() && (it.actionKey==null ||
             interactions[it.interactionId]?.type!=InteractionType.Proposal)
     }
 }
@@ -90,13 +96,13 @@ internal fun SessionState.checkQuestionResponse(
     turn: SessionTurn, link: QuestionResponse,
 ): Pair<SessionInteraction,SessionMessage>? {
     val row = interactions[link.interactionId]
-    require(turn.isV3 && row != null && row.isV3Question && row.revision==link.revision && !row.blocking &&
-        turns[row.turnId]?.isV3==true && JSONObject(row.definition).opt("draftProtocol")==3) {
+    require(turn.usesCurrentProtocol && row != null && row.isInlineQuestion && row.revision==link.revision && !row.blocking &&
+        turns[row.turnId]?.usesCurrentProtocol==true && JSONObject(row.definition).opt("draftProtocol")==CURRENT_PROTOCOL) {
         "请核对 recentQuestions 的编号和版本。responseTo 只能用于待回答问题，单独修正操作提案时不要传此字段。"
     }
     val params = JSONObject(requireNotNull(turn.params))
     val seq = params.exactLong("inputSeq")
-    val inputs = v3TurnInputs(turn,params)
+    val inputs = turnInputs(turn,params)
     require(turns[turn.id]==turn && inputs.lastOrNull()?.let { it.seq==seq && it.turnId==turn.id }==true) {
         "回答所属的运行或输入已变化。"
     }
@@ -107,7 +113,7 @@ internal fun SessionState.checkQuestionResponse(
         input.seq>messages.getValue(row.messageId).seq && (input.interactionId==null || input.interactionId==row.id)) {
         "缺少当前问题对应的用户输入。"
     }
-    require(interactions.values.none { it.responseMessageId==input.id && it.id!=row.id && it.isV3Question }) {
+    require(interactions.values.none { it.responseMessageId==input.id && it.id!=row.id && it.isInlineQuestion }) {
         "这条输入已经回答了另一个问题。"
     }
     if (row.responseMessageId==input.id && row.decisionStatus==link.status) return null

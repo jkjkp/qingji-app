@@ -12,6 +12,9 @@ import cn.jkp.qingji.domain.structured.CatalogRecord
 import cn.jkp.qingji.domain.structured.CatalogView
 import cn.jkp.qingji.domain.structured.ChartStyle
 import cn.jkp.qingji.agent.structured.ModelBlock
+import cn.jkp.qingji.agent.structured.StructuredTurnSupport
+import org.json.JSONArray
+import org.json.JSONObject
 import cn.jkp.qingji.agent.structured.ParseResult
 import cn.jkp.qingji.agent.structured.RenderCatalog
 import cn.jkp.qingji.domain.structured.ViewKind
@@ -42,13 +45,67 @@ class StructuredDataBlocksTest {
         compose.onNodeWithText("¥0.00").assertExists()
         compose.onNodeWithText("近 7 天支出").assertExists()
         compose.onAllNodesWithText("分类").assertCountEquals(2)
-        compose.onAllNodesWithText("¥75.00").assertCountEquals(2)
-        compose.onNodeWithText("75%").assertExists()
+        compose.onAllNodesWithText("¥75.00").assertCountEquals(3)
+        compose.onAllNodesWithText("75%").assertCountEquals(2)
         compose.onNodeWithText("退款").assertExists()
         compose.onNodeWithText("−¥25.00").assertExists()
         compose.onNodeWithTag("structured-chart").assertExists()
-        compose.onNodeWithText("¥75.00  ·  75%").assertExists()
-        compose.onNodeWithText("¥25.00  ·  25%").assertExists()
+        compose.onAllNodesWithText("¥25.00").assertCountEquals(2)
+        compose.onAllNodesWithText("25%").assertCountEquals(2)
+    }
+
+    @Test fun monthlyIncomeAndExpenseUseLocalValuesAndOneChart() {
+        val result = """{"query":{"start":"2026-12-01","end":"2026-12-31"},"count":2,
+            "income_fen":1863900,"expense_fen":740770,"net_fen":1123130}"""
+        val history = JSONArray().put(JSONObject().put("role","tool").put("content",result))
+        show(listOf(ModelBlock.Chart("cash_flow", ChartStyle.Bar)), catalog = StructuredTurnSupport.catalog(history)!!)
+        compose.onNodeWithTag("structured-chart").assertIsDisplayed()
+        for (label in listOf("2026-12 收支", "收入", "¥18,639.00", "支出", "¥7,407.70")) {
+            compose.onNodeWithText(label).assertIsDisplayed()
+        }
+    }
+
+    @Test fun groupedComparisonUsesLedgerLegendAndStepReadout() {
+        val history = JSONArray()
+        for (month in listOf("01","03")) {
+            val result = """{"query":{"start":"2026-$month-01","end":"2026-$month-31"},"count":2,
+                "income_fen":1000,"expense_fen":${if(month=="01") 2580 else 700},"net_fen":${if(month=="01") -1580 else 300}}"""
+            history.put(JSONObject().put("role","tool").put("content",result))
+        }
+        show(listOf(ModelBlock.Chart("cash_flow", ChartStyle.Grouped)), catalog = StructuredTurnSupport.catalog(history)!!)
+        compose.onNodeWithTag("trendChart").assertIsDisplayed()
+        compose.onNodeWithText("支出 ¥25.80").assertIsDisplayed()
+        compose.onNodeWithText("收入 ¥10.00").assertIsDisplayed()
+        compose.onNodeWithContentDescription("下一时段").performClick()
+        compose.onNodeWithText("2026-03").assertIsDisplayed()
+        compose.onNodeWithText("支出 ¥7.00").assertIsDisplayed()
+    }
+
+    @Test fun balanceCrossesZeroAndCanBeInspected() {
+        val catalog = catalog("""{"scope":"demo","views":{"balance":{"label":"每日结余","allows":["chart"],
+            "styles":["diverging"],"columns":["name","amount"],"formats":{"amount":"fen"},
+            "rows":[["2026-10-01",-2500],["2026-10-02",0],["2026-10-03",1250]]}}}""")
+        show(listOf(ModelBlock.Chart("balance",ChartStyle.Diverging)), catalog = catalog)
+        compose.onNodeWithText("负结余").assertExists()
+        compose.onNodeWithText("结余 −¥25.00").assertExists()
+        compose.onNodeWithContentDescription("下一时段").performClick()
+        compose.onNodeWithText("结余 ¥0.00").assertExists()
+        compose.onNodeWithContentDescription("下一时段").performClick()
+        compose.onNodeWithText("结余 +¥12.50").assertExists()
+    }
+
+    @Test fun incomeTrendUsesLedgerReadoutWithEmptyDaysAndExactCents() {
+        val rows = listOf(12000,0,54030,21050,6532,46850,32041).mapIndexed { i, value ->
+            JSONObject().put("label","2026-12-0" + (i+1)).put("value",value)
+        }
+        val spec = JSONObject().put("source","income_trend").put("type","line")
+            .put("label","每日收入").put("points",JSONArray(rows))
+        val raw = JSONObject().put("content",JSONObject().put("chart_spec",spec).toString())
+        compose.setContent { QingjiTheme(darkTheme = true) { Surface { Observation(raw.toString()) { _,_ -> } } } }
+        compose.onNodeWithTag("trendChart").assertIsDisplayed()
+        compose.onNodeWithText("收入 ¥540.30").assertIsDisplayed()
+        compose.onNodeWithContentDescription("上一时段").performClick()
+        compose.onNodeWithText("收入 ¥0.00").assertIsDisplayed()
     }
 
     @Test fun t09StaleAliasAndUnauthorizedColumnLeakNothing() {

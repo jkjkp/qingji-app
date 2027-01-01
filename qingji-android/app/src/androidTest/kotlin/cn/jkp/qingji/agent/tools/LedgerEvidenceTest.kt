@@ -31,6 +31,46 @@ class LedgerEvidenceTest {
         ledger.save(null, LedgerInput("expense",false,"1",category,note,at,title))
     @After fun close() = db.close()
 
+    @Test fun trendsUseAllFilteredRecordsAndKeepDaysWithoutSpending() = runBlocking {
+        repeat(21) { save("午餐","") }
+        val third = date.plusDays(2)
+        ledger.save(null,LedgerInput("income",false,"9",category,"",third.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()))
+        suspend fun chart(mode: String, type: String = "all") = read(range.put("end",third.toString())
+            .put("want",mode).put("type",type)).getJSONObject("chart_spec")
+        fun values(spec: JSONObject) = spec.getJSONArray("points").let { rows ->
+            List(rows.length()) { rows.getJSONObject(it).getLong("value") }
+        }
+        val trend = chart("trend")
+        assertEquals("line", trend.getString("type"))
+        assertEquals(listOf(2100L,0L,0L),values(trend))
+        assertEquals(listOf(0L,0L,900L),values(chart("trend","income")))
+        val net = chart("balance")
+        assertEquals("diverging", net.getString("type"))
+        assertEquals(listOf(-2100L,0L,900L),values(net))
+        val months = read(range.put("end",third.toString()).put("want","balance").put("grain","month"))
+        assertEquals(listOf(-2100L,900L),values(months.getJSONObject("chart_spec")))
+    }
+
+    @Test fun categoriesSelectSharesOrRanksAndRefundsCannotCreateNegativeSlices() = runBlocking {
+        save("晚餐","")
+        val ride = ledger.addCategory("出行")
+        ledger.save(null, LedgerInput("expense",false,"3",ride,"出行",time))
+        suspend fun chart(mode: String, style: String? = null) =
+            read(range.put("want",mode).put("chart",style)).getJSONObject("chart_spec")
+        val pie = chart("category_share")
+        assertEquals("pie",pie.getString("type"))
+        assertEquals(7500,pie.getJSONArray("points").getJSONObject(0).getInt("share"))
+        assertEquals("bar",chart("category_rank").getString("type"))
+        assertEquals("bar",chart("category_share","bar").getString("type"))
+        assertEquals("pie",chart("category_rank","pie").getString("type"))
+        ledger.save(null, LedgerInput("income",true,"2",category,"退款",time))
+        val fallback = chart("category_share","pie")
+        assertEquals("bar",fallback.getString("type"))
+        val refund = fallback.getJSONArray("points").getJSONObject(1)
+        assertEquals(-100L,refund.getLong("value"))
+        assertFalse(refund.has("share"))
+    }
+
     @Test fun e01LastMissingAndCoverageBoundaries() = runBlocking {
         for (count in 0..27) {
             if (count > 0) save(if (count == 1) "" else "缴费","缴费",time + count)

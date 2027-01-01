@@ -1,5 +1,6 @@
 package cn.jkp.qingji.data.conversation
 
+import cn.jkp.qingji.domain.interaction.CURRENT_PROTOCOL
 import cn.jkp.qingji.data.conversation.session.SessionInteraction
 import cn.jkp.qingji.data.conversation.session.SessionMessage
 import cn.jkp.qingji.data.conversation.session.SessionTransaction
@@ -16,18 +17,18 @@ internal suspend fun SessionTransaction.changeProposal(
     records: BusinessRecords, turns: TurnRepository, now: Long,
 ): SessionTurn {
     val options = JSONObject(turn.params ?: "{}")
-    require(options.checkedProtocol()==3) { "当前请求不能改动先前操作。" }
+    require(options.checkedProtocol()==CURRENT_PROTOCOL) { "当前请求不能改动先前操作。" }
     val owner = JSONObject(assistant.toString())
     val feedback = (owner.remove("feedback") as? String)?.trim()?.takeIf { it.length in 1..180 }
     owner.put("content","")
     val result = JSONObject().put("role","tool").put("tool_call_id",call.id)
     state.checkProposalCalls(turn,listOf(call),listOf(owner,result))
-    val input = requireNotNull(state.proposalInput(turn,true)) { "找不到当前请求的来源。" }
+    val input = requireNotNull(state.proposalInput(turn)) { "找不到当前请求的来源。" }
     val card = requireNotNull(state.interactions[args.exactLong("interactionId")]) { "找不到这条操作。" }
     require(card.revision.toLong()==args.exactLong("revision") && state.messages.getValue(card.messageId).seq<input.seq) {
         "内容已变化，请核对后再修改。"
     }
-    val scope = state.v3ProposalScope(turn,card)
+    val scope = state.proposalScope(turn,card)
     val target = scope.reference
     val selected = scope.selected
     if (turn.captureId!=null) {
@@ -69,6 +70,7 @@ internal suspend fun SessionTransaction.changeProposal(
         return turns.checkpointIn(this,turn,"running",listOf(owner,result),replyTo=card)
     }
     val message = JSONObject().put("role","assistant").put("content",reply)
+    if (call.name=="update_proposal") message.put("reviewEntry","link")
     return turns.checkpointIn(this,turn,"terminal",listOf(owner,result,message),replyTo=card)
 }
 
@@ -133,7 +135,7 @@ private fun JSONObject.patch(): Map<String,String> {
 }
 
 private suspend fun SessionTransaction.updatePending(
-    draft: PendingDraft, input: SessionMessage, args: JSONObject, scope: V3ProposalScope,
+    draft: PendingDraft, input: SessionMessage, args: JSONObject, scope: ProposalScope,
     body: JSONObject, feedback: String?, records: BusinessRecords, now: Long,
 ): String {
     val requests = args.patchItems()
@@ -148,14 +150,18 @@ private suspend fun SessionTransaction.updatePending(
         throw IllegalArgumentException(e.message,e)
     }
     val revisions = requests.map { prepareUpdate(draft,input,it,scope,records,now) }
-    val results = revisions.map { (rev, _) -> rev.row }
+    // 先比较审阅内容和附带依据；同值重述不能使编辑引用失效。
+    val results = revisions.map { it.first.row }.filter { candidate ->
+        val prior = draft.rows.single { it.id==candidate.id }
+        JSONObject(candidate.payload).toString() != JSONObject(prior.payload).toString()
+    }
     val details = revisions.map { it.second }
     results.forEach { record(it) }
-    refreshDraftSummary(results,now)
-    body.put("status","updated").put("revision",state.interactions.getValue(draft.card.id).revision)
+    if (results.isNotEmpty()) refreshDraftSummary(results,now)
+    body.put("status",if (results.isEmpty()) "unchanged" else "updated").put("revision",state.interactions.getValue(draft.card.id).revision)
     if (args.has("changes")) body.put("items",JSONArray(details))
     else details.single().let { item -> item.keys().forEach { body.put(it,item.get(it)) } }
-    val count = details.count { it.getJSONObject("changes").length()>0 }
+    val count = results.size
     return when {
         count==0 -> "内容未变，仍待确认。"
         count==details.size && feedback!=null -> feedback
@@ -165,7 +171,7 @@ private suspend fun SessionTransaction.updatePending(
 }
 
 private suspend fun SessionTransaction.prepareUpdate(
-    draft: PendingDraft, input: SessionMessage, args: JSONObject, scope: V3ProposalScope, records: BusinessRecords, now: Long,
+    draft: PendingDraft, input: SessionMessage, args: JSONObject, scope: ProposalScope, records: BusinessRecords, now: Long,
 ): Pair<DraftRevision,JSONObject> {
     val target = scope.reference
     val id = args.exactLong("proposalId")
@@ -183,6 +189,14 @@ private suspend fun SessionTransaction.prepareUpdate(
     val evidence = state.fieldEvidence(args,input,fields.keys)
     val previous = JSONObject(row.payload)
     val before = previous.getJSONObject("after")
+    if (row.targetType=="entry") {
+        val data = JSONObject(before.toString()).apply { fields.forEach { (k,v) -> put(k,v) } }
+        val current = state.moneyEvidence(requireNotNull(state.turns[input.turnId]),evidence)
+        // 升级前的未换算预览可能只在原话和备注中保留单位，修订时仍要核对那笔原价。
+        val prior = if (!before.has("currency") && "currency" in fields)
+            state.moneyEvidence(draft.turn,previous.optJSONObject("operationOrigins")) else ""
+        checkMoneySource(data,fields.keys,current+"\n"+prior)
+    }
     val origins = fields.keys.associateWith { key ->
         val fact = evidence.getJSONObject(key)
         val source = fact.getString("source")

@@ -1,6 +1,7 @@
 package cn.jkp.qingji.agent.interaction
 
 import cn.jkp.qingji.data.conversation.InteractionRepository
+import cn.jkp.qingji.data.conversation.hasOpenQuestionCall
 import cn.jkp.qingji.data.conversation.ProposalRepository
 import cn.jkp.qingji.data.conversation.session.SessionInteraction
 import cn.jkp.qingji.data.conversation.session.SessionTurn
@@ -65,7 +66,7 @@ class InteractionCoordinator(
                                 answer: String?, source: String, expected: SessionInteraction? = null): InteractionOutcome = guarded {
         val done = interactions.decide(cid, id, action, selected, revision, answer, source, expected)
         val turnId = done.turnId
-        if (action == InteractionAction.Respond && JSONObject(done.definition).optString("toolCallId").isEmpty()) {
+        if (action == InteractionAction.Respond && !done.hasOpenQuestionCall()) {
             InteractionOutcome.Answer(cid, requireNotNull(done.responseMessageId))
         } else if (turnId != null) InteractionOutcome.Continue(cid, turnId)
         else InteractionOutcome.AlreadyHandled
@@ -80,7 +81,6 @@ class InteractionCoordinator(
         else InteractionOutcome.Failed(e.message ?: "操作未能完成", true)
     }
 
-    suspend fun abandon(conversationId: String) = proposals.abandon(conversationId)
     suspend fun undo(cid: String, batchId: String, only: Long? = null) = proposals.undo(cid, batchId, only)
     suspend fun recover() = db.sessions.recover(clock)
 }

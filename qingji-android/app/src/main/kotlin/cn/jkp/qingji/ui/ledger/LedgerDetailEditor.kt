@@ -69,6 +69,8 @@ internal fun LedgerDetailEditor(
     var time by rememberSaveable { mutableStateOf(initialTime) }
     var income by rememberSaveable { mutableStateOf(original.type == "income") }
     var refund by rememberSaveable { mutableStateOf(original.refund) }
+    var fxSnapshot by rememberSaveable { mutableStateOf(original.fxSnapshot) }
+    val fx = remember(fxSnapshot) { fxSnapshot?.let { cn.jkp.qingji.domain.ledger.ForeignMoney.decode(it) } }
     val amountField = rememberTextFieldState(original.amount)
     val amount = amountField.text.toString()
     var categoryId by rememberSaveable { mutableLongStateOf(original.categoryId) }
@@ -90,10 +92,11 @@ internal fun LedgerDetailEditor(
         }
     }
     val timeChanged = date != initialDate || time != initialTime
-    val dirty = timeChanged || type != original.type || refund != original.refund ||
+    val dirty = fxSnapshot != original.fxSnapshot || timeChanged || type != original.type || refund != original.refund ||
         categoryId != original.categoryId || note.text.toString().trim() != original.note ||
         title.text.toString().trim() != original.title || amountFen != originalFen
-    val canSave = dirty && error == null && validCategory
+    val canSave = dirty && error == null && validCategory &&
+        (fx?.automatic != true || fx.requested.toString() == date)
     fun leave() {
         if (!busy) {
             focus.clearFocus()
@@ -104,7 +107,7 @@ internal fun LedgerDetailEditor(
         focus.clearFocus()
         // 仅修改备注等字段时，保留原始发生时间的秒和毫秒。
         val at = if (timeChanged) occurredTime(date, time, zone) else original.occurredTime
-        onSave(LedgerInput(type, refund, amount, categoryId, note.text.toString(), at, title.text.toString()))
+        onSave(LedgerInput(type, refund, amount, categoryId, note.text.toString(), at, title.text.toString(), fxSnapshot))
     }
     BackHandler(onBack = ::leave)
     Column(modifier.fillMaxWidth().imePadding()) {
@@ -128,7 +131,12 @@ internal fun LedgerDetailEditor(
                 if (!it) refund = false
             }
             Spacer(Modifier.height(12.dp))
-            EntryAmount(amountField, income, !busy, scroll.viewportSize)
+            EntryAmount(amountField, income, !busy && fx == null, scroll.viewportSize)
+            ForeignAmount(fx, date, !busy) {
+                fxSnapshot = it?.json()?.toString()
+                val value = it?.let { result -> cn.jkp.qingji.domain.ledger.money(result.fen) }.orEmpty()
+                amountField.edit { replace(0,length,value) }
+            }
             if (error != null) Text(error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
             Spacer(Modifier.height(24.dp))
             EntryDetails(

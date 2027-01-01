@@ -67,7 +67,8 @@ internal object BackupTables {
                     input.endArray()
                     // 旧版按原列集写入，新增的可空列保留 NULL，不转换原提醒开关。
                     val expected = when {
-                        version == 1 && table == "ledger_entry" -> types.keys - "title"
+                        version == 1 && table == "ledger_entry" -> types.keys - setOf("title", "fx_snapshot")
+                        version < 5 && table == "ledger_entry" -> types.keys - "fx_snapshot"
                         version < 3 && table == "task" -> types.keys - "reminder_plan"
                         version < 4 && table == "idea" -> types.keys - "title"
                         else -> types.keys
@@ -105,6 +106,15 @@ internal object BackupTables {
     }
 
     private fun validate(db: SQLiteDatabase) {
+        db.rawQuery("SELECT repeat_rule FROM task WHERE repeat_rule LIKE 'L1:%'", null).use { rows ->
+            while (rows.moveToNext()) {
+                val rule = RepeatRule.decode(rows.getString(0))
+                require(rule.next(rule.anchor, emptySet()) != null) { "农历重复范围内没有有效日期" }
+            }
+        }
+        db.rawQuery("SELECT fx_snapshot, amount_fen FROM ledger_entry WHERE fx_snapshot IS NOT NULL", null).use { rows ->
+            while (rows.moveToNext()) cn.jkp.qingji.domain.ledger.ForeignMoney.decode(rows.getString(0)).verify(rows.getLong(1))
+        }
         db.rawQuery("SELECT reminder_plan, start_date, due_date, repeat_rule, start_reminder, due_reminder " +
             "FROM task WHERE reminder_plan IS NOT NULL", null).use { rows ->
             while (rows.moveToNext()) {

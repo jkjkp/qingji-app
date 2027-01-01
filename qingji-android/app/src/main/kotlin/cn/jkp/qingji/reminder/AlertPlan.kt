@@ -18,6 +18,14 @@ internal data class Alert(
 ) {
     // 保留旧标识，升级时已投递的通知动作、稍后时间与闹钟仍能定位原任务。
     val key = "${task.id}/$kind/$occurrence/$time"
+
+    /** 提前和稍后通知都显示实际事项日，不把触发日误作农历生日。 */
+    fun lunarLabel(): String {
+        if (task.repeatRule?.startsWith("L1:") != true || occurrence == "once") return ""
+        val date = LocalDate.parse(occurrence.take(10))
+        val lunar = cn.jkp.qingji.domain.calendar.LunarCalendar.from(date) ?: return ""
+        return " · 事项 $date 农历${lunar.label}"
+    }
 }
 
 internal fun TaskEntity.alertPlan() = reminderPlan?.let(ReminderPlan::decode)

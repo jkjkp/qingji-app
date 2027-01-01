@@ -41,6 +41,7 @@ internal fun MonthGrid(days: List<LocalDate>, today: LocalDate, data: TaskWeek, 
                         CalendarDayNumber(date.dayOfMonth, current,
                             if (current) colors.onPrimary else colors.onSurface,
                             if (current) Modifier.background(colors.primary, CircleShape) else Modifier, 28.dp)
+                        LunarLabel(date)
                         entries.take(2).forEach { item ->
                             ScheduleTitle(item, Modifier.fillMaxWidth().padding(top = 2.dp).scheduleStyle(item).padding(2.dp))
                         }

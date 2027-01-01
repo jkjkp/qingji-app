@@ -1,5 +1,6 @@
 package cn.jkp.qingji.ui.chat
 
+import cn.jkp.qingji.domain.interaction.CURRENT_PROTOCOL
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,10 +37,15 @@ internal fun ProposalCard(
     resolve: (Set<Long>) -> Unit,
 ) {
     var editing by remember { mutableStateOf<Pair<SessionProposal, Int>?>(null) }
+    var focus by remember { mutableStateOf<String?>(null) }
+    fun closeEditor() { editing = null; focus = null }
+    val missingRate = remember(rows) {
+        rows.filter { it.missingRate() }.map { it.id }.toSet()
+    }
     editing?.let { (row, version) ->
         ProposalEditor(row, version != revision || row !in rows || restore != null, busy,
-            single = rows.size==1, dismiss = { editing = null },
-            submit = { edit?.invoke(row, it); editing = null })
+            single = rows.size==1, focus = focus, dismiss = ::closeEditor,
+            submit = { edit?.invoke(row, it); closeEditor() })
     }
     val pending = remember(rows) { rows.filter { it.needsTitle() }.map { it.id }.toSet() }
     var selected by androidx.compose.runtime.saveable.rememberSaveable(rows.first().batchId,
@@ -47,7 +53,11 @@ internal fun ProposalCard(
             save={it.toLongArray()},restore={it.toSet()})) {
         mutableStateOf(rows.map { it.id }.toSet() - pending)
     }
-    val chosen = if (rows.size==1 && pending.isEmpty()) setOf(rows.first().id) else selected - pending
+    val reviews = LocalProposalReview.current
+    val batch = rows.first().batchId
+    val current = batch?.let { reviews?.selection?.get(it) } ?: selected
+    val chosen = if (rows.size==1 && pending.isEmpty()) setOf(rows.first().id) else current - pending
+    if (reviews!=null && batch!=null) SideEffect { reviews.selection[batch] = chosen }
     val needsDefault = remember(rows) { rows.any { it.needsReminderTime() } }
     val fallback = if (needsDefault) rememberReminderDefaultTime() else null
     val items = remember(rows, fallback) { rows.map {
@@ -57,26 +67,45 @@ internal fun ProposalCard(
     } }
     ProposalSurface(
         items, busy = busy, selected = chosen, missing=pending.size,
+        exposure = if (reviews!=null && batch!=null) reviews.observe(batch,revision) else Modifier,
         inspect = if (open!=null && rows.all { JSONObject(it.payload).has("titleReview") }) {
             { id -> rows.find { it.id==id }?.targetId?.let { open("LEDGER",it) } }
         } else null,
-        toggle = { id -> if (id in pending) editing = rows.first { it.id==id } to revision else selected = if (id in selected) selected - id else selected + id },
+        toggle = { id ->
+            if (id in pending) editing = rows.first { it.id==id } to revision else {
+                selected = if (id in current) current - id else current + id
+                if (batch!=null) reviews?.selection?.set(batch,selected)
+            }
+        },
         edit = if (edit == null) null else { id -> editing = rows.first { it.id == id } to revision },
         cancel = { cancel?.invoke() ?: resolve(emptySet()) },
         confirm = { resolve(chosen) },
         restore = restore,
         waitingForTime = remember(rows) { rows.any { it.awaitingReminderTime() } },
         reference = reference,
+        missingRate = missingRate,
+        quickEdit = if (edit == null) null else { id, field ->
+            val row = rows.single { it.id == id }
+            if (field == "retryRate") {
+                edit(row, mapOf("retryRate" to "true"))
+            } else {
+                focus = field
+                editing = row to revision
+            }
+        },
         fields = remember(rows) { rows.associate { it.id to it.editableFields() } },
     )
 }
+
+internal fun SessionProposal.missingRate() = targetType == "entry" &&
+    JSONObject(payload).optJSONObject("after")?.optBoolean("fxPending") == true
 
 private fun SessionProposal.needsReminderTime(): Boolean {
     if (targetType != "task") return false
     val data = JSONObject(payload)
     return listOfNotNull(data.optJSONObject("before"), data.optJSONObject("after")).any { row ->
         row.optString("repeatRule").isBlank() && listOf("start", "due").any {
-            (row.has("reminderPlan") || data.opt("draftProtocol") == 3 && row.optBoolean(it + "Reminder")) &&
+            (row.has("reminderPlan") || data.opt("draftProtocol") == CURRENT_PROTOCOL && row.optBoolean(it + "Reminder")) &&
                 row.optString(it + "Date").isNotBlank() && row.optString(it + "Time").isBlank()
         }
     }
@@ -120,6 +149,9 @@ internal fun ProposalSurface(
     reference: ((Long, String) -> Unit)? = null,
     fields: Map<Long, List<String>> = emptyMap(),
     waitingForTime: Boolean = false,
+    missingRate: Set<Long> = emptySet(),
+    quickEdit: ((Long, String) -> Unit)? = null,
+    exposure: Modifier = Modifier,
 ) {
     if (items.isEmpty()) return
     val editable = history == null && restore == null
@@ -133,7 +165,7 @@ internal fun ProposalSurface(
     }
     val danger = items.any { it.tool == "propose_delete" || (it.tool == "propose_label" && it.action == "delete") }
     OutlinedCard(
-        modifier = Modifier.fillMaxWidth().testTag("proposal-card").semantics { isTraversalGroup = true },
+        modifier = exposure.fillMaxWidth().testTag("proposal-card").semantics { isTraversalGroup = true },
         shape = RoundedCornerShape(QingjiRadius.Md),
         colors = CardDefaults.outlinedCardColors(containerColor = colors.surface),
         border = BorderStroke(1.dp, colors.outlineVariant),
@@ -177,10 +209,21 @@ internal fun ProposalSurface(
                     }
                 }
                 key(item.id) {
+                    val change: ((String) -> Unit)? = if (editable && quickEdit != null && item.canEdit())
+                        { field -> quickEdit(item.id,field) } else null
                     if ('\n' !in item.summary && !batch && history == null) {
                         Text(item.summary, Modifier.padding(vertical = 8.dp))
                     } else ProposalDetails(item.summary, fields[item.id].orEmpty(), busy,
-                        if (!editable || reference == null) null else { name -> reference(item.id, name) },item.reviewFields)
+                        if (!editable || reference == null) null else { name -> reference(item.id, name) },item.reviewFields,change)
+                    if (change != null && "actualCny" in fields[item.id].orEmpty()) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            if (item.id in missingRate) TextButton({ change("retryRate") }, enabled = !busy) { Text("重试汇率") }
+                            TextButton({ change("exchangeRate") }, enabled = !busy) { Text("手动汇率") }
+                            TextButton({ change("actualCny") }, enabled = !busy) {
+                                Text(if (item.reviewFields?.any { it.key == "type" && it.text.endsWith("收入") } == true) "实际入账" else "实际扣款")
+                            }
+                        }
+                    }
                 }
                 if (inspect!=null) TextButton({ inspect(item.id) },enabled=!busy) { Text("查看原账目 ›") }
             }
@@ -194,7 +237,7 @@ internal fun ProposalSurface(
                         TextButton({ edit(items.single().id) }, enabled = !busy) { Text("编辑", fontWeight = SecondaryActionWeight) }
                     }
                     if (restore != null) Button(restore, enabled = !busy) { Text("继续") }
-                    else if (!waitingForTime) Button(confirm, enabled = !busy && selected.isNotEmpty(),
+                    else if (!waitingForTime) Button(confirm, enabled = !busy && selected.isNotEmpty() && selected.none { it in missingRate },
                         colors = if (danger) ButtonDefaults.buttonColors(containerColor = colors.error)
                             else ButtonDefaults.buttonColors()) {
                         Text(when {

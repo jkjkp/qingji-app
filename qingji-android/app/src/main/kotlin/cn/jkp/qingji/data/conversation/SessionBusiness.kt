@@ -1,5 +1,6 @@
 package cn.jkp.qingji.data.conversation
 
+import cn.jkp.qingji.domain.interaction.CURRENT_PROTOCOL
 import cn.jkp.qingji.data.conversation.session.SessionProposal
 import cn.jkp.qingji.data.database.QingjiDatabase
 import cn.jkp.qingji.domain.task.RepeatRule
@@ -12,7 +13,7 @@ internal class SessionBusiness(db: QingjiDatabase, clock: TimeProvider) {
 
     suspend fun apply(row: SessionProposal): JSONObject {
         val payload = JSONObject(row.payload)
-        val v3 = payload.checkedProtocol()==3
+        val versioned = payload.checkedProtocol()==CURRENT_PROTOCOL
         val kind = requireNotNull(row.targetType)
         var id = row.targetId
         val result = JSONObject()
@@ -20,9 +21,9 @@ internal class SessionBusiness(db: QingjiDatabase, clock: TimeProvider) {
             val current = records.snapshot(kind,id)
             records.verifyTargetVersion(kind,id,payload,current)
             check(current.toString()==payload.getJSONObject("before").toString()) { "记录已变化，请取消后重试" }
-            if (row.tool=="propose_label" && v3)
+            if (row.tool=="propose_label" && versioned)
                 require(records.labelUsage(kind,id)==payload.getInt("usage")) { "引用数量已变化，请核对后重新提议。" }
-            if (row.tool=="complete_task" && v3)
+            if (row.tool=="complete_task" && versioned)
                 require(records.uniqueTaskTitle(current)) { "有重名待办，请重新核实。" }
         }
         if (row.tool == "complete_task") {
@@ -62,7 +63,7 @@ internal class SessionBusiness(db: QingjiDatabase, clock: TimeProvider) {
                 require(kind=="entry" && title.isNotEmpty() && payload.getJSONObject("before").optString("title").isBlank())
                 records.ledger.changeTitle(requireNotNull(id),title)
             } else if (kind == "task" && payload.optBoolean("postpone"))
-                records.applySchedule(requireNotNull(id), payload.getJSONObject("after"), reviewed = v3)
+                records.applySchedule(requireNotNull(id), payload.getJSONObject("after"), reviewed = versioned)
             else id = records.save(kind,id,payload.getJSONObject("after"))
             result.put("saved",records.snapshot(kind,id))
         }
@@ -82,7 +83,7 @@ internal class SessionBusiness(db: QingjiDatabase, clock: TimeProvider) {
                 kind=="entry" && p.has("titleReview") ->
                     records.ledger.changeTitle(id,p.getJSONObject("before").opt("title") as? String)
                 kind == "task" && p.optBoolean("postpone") ->
-                    records.applySchedule(id, p.getJSONObject("before"), reviewed = p.checkedProtocol()==3)
+                    records.applySchedule(id, p.getJSONObject("before"), reviewed = p.checkedProtocol()==CURRENT_PROTOCOL)
                 row.tool == "propose_edit" || (row.tool == "propose_label" && labelAction == "rename") -> {
                     val before = p.getJSONObject("before")
                     records.save(kind,id,before)

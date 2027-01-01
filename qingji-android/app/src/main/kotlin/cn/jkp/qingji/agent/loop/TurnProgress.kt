@@ -8,6 +8,7 @@ internal class TurnProgress(initial: Collection<String>) {
     private val records = mutableSetOf<Pair<String,Long>>()
     private val summaries = mutableSetOf<List<String>>()
     private var lastFailed = false
+    private var errorCode = ""
     private var lastScope: String? = null
     private var matched: Long? = null
     private var complete = false
@@ -18,7 +19,10 @@ internal class TurnProgress(initial: Collection<String>) {
         for (body in raw) {
             val result = runCatching { JSONObject(body) }.getOrNull() ?: continue
             lastFailed = result.has("error")
-            if (lastFailed) continue
+            if (lastFailed) {
+                errorCode = result.optString("code","tool")
+                continue
+            }
             val query = result.optJSONObject("query")
             if (query!=null) {
                 lastScope = if (query.optString("scope")=="all") "全部历史"
@@ -55,7 +59,15 @@ internal class TurnProgress(initial: Collection<String>) {
     fun pause(timed: Boolean, ops: List<SessionProposal>): String {
         val reason = when {
             timed -> "处理时间较长，已暂停。"
-            lastFailed -> "查询未成功，已暂停。"
+            lastFailed -> when (errorCode) {
+                "invalid_amount" -> "人民币金额最多保留两位小数，请重新输入金额。"
+                "invalid_arguments" -> "操作参数未通过校验，请核对后重试。"
+                "stale_target", "stale_question" -> "原内容已变化，请重新核对。"
+                "stale_read", "stale_history" -> "读取范围已变化，请重新查询。"
+                "history_unavailable" -> "无法读取历史消息，请稍后重试。"
+                "read_failed", "invalid_request", "tool" -> "查询未成功，已暂停。"
+                else -> "这次操作未完成，请核对后重试。"
+            }
             else -> "没有找到更多结果，已暂停。"
         }
         val read = if (records.isEmpty()) "" else "已读取 ${records.size} 条不同记录。"

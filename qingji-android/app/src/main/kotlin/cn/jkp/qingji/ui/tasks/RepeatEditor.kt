@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 import cn.jkp.qingji.requireAppContainer
 
 @Composable
-internal fun RepeatEditor(raw: String?, start: LocalDate, dueTime: String, change: (String?) -> Unit) {
+internal fun RepeatEditor(raw: String?, start: LocalDate, dueTime: String, today: LocalDate = start, lunarDate: LocalDate = start, change: (String?) -> Unit) {
     val ctx = LocalContext.current
     val rule = raw?.let(RepeatRule::decode)
     var sheet by remember { mutableStateOf(false) }
@@ -40,7 +40,7 @@ internal fun RepeatEditor(raw: String?, start: LocalDate, dueTime: String, chang
         Text("重复", style = MaterialTheme.typography.bodyLarge)
         Spacer(Modifier.width(16.dp))
         Text(
-            rule?.period?.label ?: "不重复", Modifier.weight(1f), textAlign = TextAlign.End,
+            rule?.label ?: "不重复", Modifier.weight(1f), textAlign = TextAlign.End,
             color = if (rule == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -55,7 +55,7 @@ internal fun RepeatEditor(raw: String?, start: LocalDate, dueTime: String, chang
                 PeriodKind.entries.map { period ->
                     OptionItem(
                         label = period.label,
-                        selected = rule?.period == period,
+                        selected = rule?.period == period && rule.lunar == null,
                         description = when (period) {
                             PeriodKind.DAILY -> "可添加时刻，未添加按全天重复"
                             PeriodKind.WEEKLY -> "可选星期与时刻"
@@ -67,17 +67,23 @@ internal fun RepeatEditor(raw: String?, start: LocalDate, dueTime: String, chang
                             sheet = false
                         },
                     )
-                },
+                } + lunarOptions(lunarDate, dueTime, rule) { change(it.encode()); sheet = false },
             ),
         )
     }
     if (rule == null) return
     fun pick(initial: LocalDate, apply: (LocalDate) -> Unit) {
-        DatePickerDialog(ctx,{ _,y,m,d -> apply(LocalDate.of(y,m+1,d)) },initial.year,initial.monthValue-1,initial.dayOfMonth).show()
+        DatePickerDialog(ctx,{ _,y,m,d -> apply(LocalDate.of(y,m+1,d)) },initial.year,initial.monthValue-1,initial.dayOfMonth).apply {
+            if (rule.lunar != null) {
+                val zone = ZoneId.systemDefault()
+                datePicker.minDate = cn.jkp.qingji.domain.calendar.LunarCalendar.first.atStartOfDay(zone).toInstant().toEpochMilli()
+                datePicker.maxDate = cn.jkp.qingji.domain.calendar.LunarCalendar.last.atStartOfDay(zone).toInstant().toEpochMilli()
+            }
+        }.show()
     }
     Row {
         TextButton(onClick = { pick(rule.anchor) { day -> change(rule.copy(anchor=day,end=rule.end?.takeIf { it >= day }).encode()) } }) {
-            Text("首次 ${rule.anchor}")
+            Text(if (rule.lunar == null) "首次 ${rule.anchor}" else "从 ${rule.anchor} 起")
         }
         TextButton(onClick = {
             if (rule.end != null) change(rule.copy(end=null).encode())
@@ -89,7 +95,8 @@ internal fun RepeatEditor(raw: String?, start: LocalDate, dueTime: String, chang
             }
         }
     }
-    if (rule.period != PeriodKind.DAILY) {
+    if (rule.lunar != null) LunarRepeatOptions(rule, today) { change(it.encode()) }
+    else if (rule.period != PeriodKind.DAILY) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("按次数完成",Modifier.weight(1f))
             Switch(rule.quota != null,{ change(rule.copy(quota=if(it) 1 else null,days=emptySet(),times=emptySet()).encode()) })
@@ -108,7 +115,7 @@ internal fun RepeatEditor(raw: String?, start: LocalDate, dueTime: String, chang
         }
     }
     val weekly = rule.period == PeriodKind.WEEKLY
-    if (weekly || rule.period == PeriodKind.MONTHLY) {
+    if (rule.lunar == null && (weekly || rule.period == PeriodKind.MONTHLY)) {
         Text(if (weekly) "重复星期（默认周一）" else "每月日期（默认 1 日）",style=MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (day in 1..(if (weekly) 7 else 31)) {

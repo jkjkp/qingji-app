@@ -71,14 +71,20 @@ fun IdeaScreen(
     var originalTitle by rememberSaveable { mutableStateOf("") }
     var originalTime by rememberSaveable { mutableLongStateOf(0L) }
     var originalTagIds by rememberSaveable { mutableStateOf<List<Long>>(emptyList()) }
+    var saveCount by rememberSaveable { mutableIntStateOf(0) }
 
-    fun open(item: IdeaWithTags?) {
+    fun setOriginal(item: IdeaWithTags?) {
         val idea = item?.idea
         editingId = idea?.id
         originalContent = idea?.content.orEmpty()
         originalTitle = idea?.title.orEmpty()
         originalTime = idea?.occurredTime ?: SystemTimeProvider.nowMillis()
         originalTagIds = item?.tags?.map { it.tagId }.orEmpty()
+    }
+
+    fun open(item: IdeaWithTags?) {
+        setOriginal(item)
+        saveCount = 0
         state.clearError()
         editor = true
     }
@@ -144,11 +150,15 @@ fun IdeaScreen(
                 originalTitle = originalTitle,
                 originalTime = originalTime,
                 originalTagIds = originalTagIds,
+                saveCount = saveCount,
                 tags = tags,
                 busy = state.busy,
                 onClose = ::closeEditor,
                 onSave = { input ->
-                    state.perform { repo.save(editingId, input); closeEditor() }
+                    state.perform {
+                        setOriginal(repo.saveWithTags(editingId, input))
+                        saveCount++
+                    }
                 },
             )
         } else {

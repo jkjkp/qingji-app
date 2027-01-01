@@ -36,7 +36,8 @@ class SessionBackupTest {
             assertNull(receipt.receipt)
             val ledger = LedgerRepository(db)
             val category = ledger.addCategory("午饭")
-            val id = ledger.save(null, LedgerInput("expense", false, "100", category, "店名", 1, "晚饭"))
+            val fx = cn.jkp.qingji.domain.ledger.ForeignMoney("USD","15","actual",actual="100").json().toString()
+            val id = ledger.save(null, LedgerInput("expense", false, "100", category, "店名", 1, "晚饭", fx))
             val ideaId = IdeaRepository(db).save(null, IdeaInput("旧想法正文", 1, emptySet(), emptyList(), "旧想法标题"))
             var scope = "想法"
             var interrupt = true
@@ -46,10 +47,14 @@ class SessionBackupTest {
                 if (interrupt) throw IOException("模拟设置写入中断")
                 scope = it.getString("scope")
             })
+            val taskRepo = cn.jkp.qingji.data.task.TaskRepository(db)
+            val rule = "L1:8:REGULAR:SKIP|2027-09-15|15|09:00||"
+            taskRepo.save(null, cn.jkp.qingji.data.task.TaskDetailsInput("中秋", "", "", "", "", "",
+                dueReminder = true, repeatRule = rule))
             val bytes = ByteArrayOutputStream()
             service.export(bytes)
             val json = bytes.toString("UTF-8")
-            assertEquals(4, JSONObject(json).getInt("schemaVersion"))
+            assertEquals(6, JSONObject(json).getInt("schemaVersion"))
             assertFalse(json.contains("session_index"))
             assertFalse(json.contains("llm_key_"))
             turns.clear()
@@ -60,7 +65,7 @@ class SessionBackupTest {
             turns.checkpoint(second, "terminal")
             scope = "待办"
             for (bad in listOf(json.replace("第一段", "破坏"), json.dropLast(3),
-                json.replace("\"schemaVersion\":4", "\"schemaVersion\":99"))) {
+                json.replace("\"schemaVersion\":6", "\"schemaVersion\":99"))) {
                 assertTrue(runCatching { service.restore(bad.byteInputStream()) }.isFailure)
                 assertEquals("另一份", turns.sessions().first().single().title)
                 assertEquals("待办", scope)
@@ -82,9 +87,23 @@ class SessionBackupTest {
             assertEquals("午饭", ledger.observeCategories().first().single().name)
             assertEquals("晚饭", ledger.findEntry(id)?.title)
             assertEquals("店名", ledger.findEntry(id)?.note)
+            assertEquals(fx, ledger.findEntry(id)?.fxSnapshot)
             assertEquals("旧想法标题", db.ideas().find(ideaId)?.title)
 
-            val legacy = JSONObject(json).put("schemaVersion", 2)
+            assertEquals(rule, taskRepo.observeTasks().first().single().repeatRule)
+            val legacy = JSONObject(json).put("schemaVersion", 5)
+            val taskTable = legacy.getJSONObject("tables").getJSONArray("task")
+            taskTable.remove(1)
+            service.restore(legacy.toString().byteInputStream())
+            assertTrue(taskRepo.observeTasks().first().isEmpty())
+            legacy.put("schemaVersion", 4)
+            val entries = legacy.getJSONObject("tables").getJSONArray("ledger_entry")
+            val keys = entries.getJSONArray(0)
+            val fxColumn = (0 until keys.length()).single { keys.getString(it) == "fx_snapshot" }
+            for (i in 0 until entries.length()) entries.getJSONArray(i).remove(fxColumn)
+            service.restore(legacy.toString().byteInputStream())
+            assertNull(ledger.findEntry(id)?.fxSnapshot)
+            legacy.put("schemaVersion", 2)
             val tasks = legacy.getJSONObject("tables").getJSONArray("task")
             val columns = tasks.getJSONArray(0)
             val index = (0 until columns.length()).single { columns.getString(it) == "reminder_plan" }

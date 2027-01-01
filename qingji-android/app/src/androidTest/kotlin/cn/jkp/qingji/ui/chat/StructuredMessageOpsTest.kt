@@ -66,8 +66,7 @@ class StructuredMessageOpsTest {
         }
         compose.onNodeWithContentDescription("图表", substring = true).assertExists()
         compose.onNodeWithContentDescription("¥75.00", substring = true).assertExists()
-        compose.onNodeWithText("¥75.00  ·  75%").assertExists()
-        compose.onNodeWithText("¥25.00  ·  25%").assertExists()
+        for (text in listOf("¥75.00","75%","¥25.00","25%")) compose.onNodeWithText(text).assertExists()
     }
 
     @Test fun narrowDarkAndDoubleFontKeepAmountsAndCopy() {

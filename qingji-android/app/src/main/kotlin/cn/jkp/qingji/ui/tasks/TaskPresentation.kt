@@ -133,7 +133,19 @@ internal fun presentTasks(
         val checked = taskMarks.map { it.slot }.toSet()
         val count = counts[task.id] ?: 0
         val next = if (rule?.quota != null) rule.quotaDate(today, count) else rule?.next(today, checked)
-        val ended = rule != null && next == null
+        val beyond = rule?.lunar != null && next == null && rule.end == null
+        val repeatTime = when {
+            rule == null -> null
+            rule.quota != null -> "${rule.period.label} $count/${rule.quota}"
+            beyond -> "超出农历表范围"
+            next == null -> "已结束"
+            rule.lunar != null -> {
+                val lunar = cn.jkp.qingji.domain.calendar.LunarCalendar.from(next)
+                "农历${lunar?.label.orEmpty()}\n$next"
+            }
+            else -> "${rule.period.label} · ${next.monthValue}/${next.dayOfMonth}"
+        }
+        val ended = rule != null && next == null && !beyond
         val slots = if (rule == null) emptyList() else rule.slots(today).ifEmpty { next?.let(rule::slots).orEmpty() }
         val section = if (rule != null) "常规" else TaskTimeSections.section(start, startTime, due, dueTime, nowLocal)
         // 行尾用简洁时刻（原型 todo-final），详情面板保留完整起止描述。
@@ -153,8 +165,8 @@ internal fun presentTasks(
             task.dueDate?.let { "截止 $it${task.dueTime?.let { time -> " · $time" }.orEmpty()}" },
         ).joinToString("  ")
         TaskSample(id = task.id, title = task.title, section = section,
-            time = if (rule == null) time else if (rule.quota != null) "${rule.period.label} $count/${rule.quota}" else next?.let { "${rule.period.label} · ${it.monthValue}/${it.dayOfMonth}" } ?: "已结束",
-            fullTime = fullTime, repeat = rule?.period?.label.orEmpty(), slots = slots, checkedSlots = checked.intersect(slots.toSet()),
+            time = repeatTime ?: time,
+            fullTime = fullTime, repeat = rule?.label.orEmpty(), slots = slots, checkedSlots = checked.intersect(slots.toSet()),
             schedule = cn.jkp.qingji.domain.task.TaskSchedule(start, startTime, due, dueTime),
             startReminder = task.startReminder, dueReminder = task.dueReminder,
             reminderPlan = task.reminderPlan,

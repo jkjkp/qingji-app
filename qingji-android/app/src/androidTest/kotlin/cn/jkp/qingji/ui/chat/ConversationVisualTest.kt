@@ -1,5 +1,6 @@
 package cn.jkp.qingji.ui.chat
 
+import cn.jkp.qingji.data.conversation.summarize
 import android.graphics.Bitmap
 import cn.jkp.qingji.agent.loop.Model
 import cn.jkp.qingji.agent.loop.TurnLoop
@@ -170,7 +171,8 @@ class ConversationVisualTest {
                 LedgerInput("expense",false,"12.50",category,note,1750000000039L,""))
             val first=item("车票，短途出行")
             val second=item("")
-            val turn=repo.start("检查所有账目有没有缺标题","test","https://example.invalid","{}")
+            val turn=repo.start("检查所有账目有没有缺标题","test","https://example.invalid",
+                """{"localReview":{"query":{"scope":"all"}}}""")
             val tools=ToolRegistry(readTools(app.tasks,ledger,SearchRepository(db))+writeTools())
             TurnLoop(repo,tools,Model { _,_,_-> error("不应请求模型") },app.proposals,offline=true)
                 .run(turn.conversationId,turn.id)
@@ -180,6 +182,21 @@ class ConversationVisualTest {
         waitForText("查看本页 2 笔缺标题账目")
         shot("review")
         compose.onNodeWithText("预览补齐").assertIsEnabled().performClick()
+        // 隔离环境未配置模型。保留真实按钮产生的查询范围，以固定响应继续同一回合。
+        compose.waitUntil(9000) { runBlocking { repo.latest(id).first()?.status=="waiting_user" } }
+        runBlocking {
+            val pending = requireNotNull(repo.latest(id).first())
+            Assert.assertEquals("all",JSONObject(pending.params!!).getJSONObject("titlePreview").getString("scope"))
+            val tools = ToolRegistry(readTools(app.tasks,ledger,SearchRepository(db))+writeTools())
+            val calls = listOf(first to "车票",second to "").map { (key,title) ->
+                val version = requireNotNull(ledger.findEntry(key)).updateTime
+                ToolCall("edit-$key","propose_edit",JSONObject().put("kind","entry").put("id",key)
+                    .put("expectedVersion",version).put("title",title).toString())
+            }
+            val model = Model { _,_,_ -> Completion.Success("",calls,"tool_calls") }
+            val result = TurnLoop(repo,tools,model,app.proposals).run(id,pending.id)
+            Assert.assertTrue(result.toString(), result.detachedDraft)
+        }
         waitForText("确认补齐 1 笔")
         compose.onNodeWithText("待补充 1 笔",substring=true).assertExists()
         val inCard=hasAnyAncestor(hasTestTag("proposal-card"))
@@ -230,11 +247,17 @@ class ConversationVisualTest {
             val category = app.ledger.addCategory("餐饮")
             val entry = app.ledger.save(null, LedgerInput("expense", false, "13.00", category,
                 "罗妈砂锅", 1798110000000L, "晚饭 罗妈砂锅"))
-            val call = if (edit) ToolCall("e", "propose_edit", """{"kind":"entry","id":$entry,"title":"晚饭"}""")
+            val version = requireNotNull(app.ledger.findEntry(entry)).updateTime
+            val call = if (edit) ToolCall("e", "propose_edit",
+                """{"kind":"entry","id":$entry,"expectedVersion":$version,"title":"晚饭"}""")
                 else ToolCall("a", "propose_entry", """{"type":"expense","amount":"35","category":"餐饮","title":"午饭"}""")
             val turn = repo.start(if (edit) "把这笔账的标题改为晚饭" else "记一笔午饭 35 元", "test", "https://example.invalid", "{}")
-            val tools = ToolRegistry(writeTools())
-            val model = Model { _,_,_ -> Completion.Success("", listOf(call), "tool_calls") }
+            val tools = ToolRegistry(readTools(app.tasks,app.ledger,SearchRepository(db)) + writeTools())
+            val steps = buildList {
+                if (edit) add(ToolCall("q","query_ledger","""{"scope":"all"}"""))
+                add(call)
+            }.iterator()
+            val model = Model { _,_,_ -> Completion.Success("", listOf(steps.next()), "tool_calls") }
             val cid = turn.conversationId
             val waiting = TurnLoop(repo, tools, model, app.proposals).run(cid, turn.id)
             Assert.assertEquals("waiting_user", waiting.status)

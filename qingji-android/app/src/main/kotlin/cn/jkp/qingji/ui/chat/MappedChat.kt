@@ -29,6 +29,7 @@ internal class MappedChat(
             for (widget in interactions + widgets) {
                 if (before[widget.id] == after[widget.id] && live[widget.batchId] == cards[widget.batchId]) continue
                 dirty.add(widget.turnId)
+                next.filter { it.interactionId==widget.id }.forEach { dirty.add(it.turnId) }
                 byId[widget.messageId]?.let { dirty.add(it.turnId) }
             }
         }

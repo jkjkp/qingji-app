@@ -1,7 +1,7 @@
 package cn.jkp.qingji.ui.chat
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cn.jkp.qingji.ui.components.QingjiChevron
 import cn.jkp.qingji.ui.theme.QingjiSpacing
 import kotlinx.coroutines.delay
 
@@ -39,7 +40,9 @@ private fun detailLines(
     val adding = summary.startsWith("新增")
     val edit = summary.startsWith("修改账目") || summary.startsWith("补齐账目标题")
     val lines = structured?.map { it.line } ?: summary.lines().drop(1).filter { it.isNotBlank() }
-    val primaryIndex = lines.indexOfFirst { line ->
+    val primaryIndex = if (!edit && structured?.any { it.key=="originalAmount" } == true)
+        structured.indexOfFirst { it.key=="amount" }
+    else lines.indexOfFirst { line ->
         if (edit) " → " in line || line.startsWith("标题  ")
         else line.substringBefore("  ") in setOf("标题", "金额（元）", "内容", "名称")
     }
@@ -55,7 +58,7 @@ private fun detailLines(
         if (primary) {
             val text = when {
                 edit -> line
-                key == "amount" -> value.split(" → ").joinToString(" → ") { "¥$it" }
+                key == "amount" -> value.split(" → ").joinToString(" → ") { if (it.startsWith("约 ")) "约 ¥"+it.removePrefix("约 ") else "¥$it" }
                 else -> value
             }
             details.add(0, DetailLine("", listOf(DetailValue(key, text)), true))
@@ -103,6 +106,7 @@ private fun detailLines(
 internal fun ProposalDetails(
     summary: String, fields: List<String>, busy: Boolean, reference: ((String) -> Unit)?,
     reviewFields: List<cn.jkp.qingji.domain.interaction.ProposalDetail>? = null,
+    quickEdit: ((String) -> Unit)? = null,
 ) {
     val lines = remember(summary,reviewFields) { detailLines(summary,reviewFields) }
     val cells = remember(lines) { lines.flatMap { it.cells }.toSet() }
@@ -128,9 +132,14 @@ internal fun ProposalDetails(
             val compact = line.cells.size == 1 || line.cells.size == 2 && !paired && line.label != "提醒"
             val cell = if (compact) line.cells.last() else null
             val value = if (compact) line.cells.joinToString("  ") { it.text } else null
-            val target = cell?.field?.takeIf { it in fields }
+            val target = when (cell?.field) {
+                "timestamp" -> "occurred"
+                "amount" -> if ("actualCny" in fields) "actualCny" else "amount"
+                else -> cell?.field
+            }?.takeIf { it in fields }
+            val direct = target == "occurred" && quickEdit != null
             val highlight = compact && line.cells.any { it in changed }
-            Row(Modifier.fillMaxWidth().fieldAction(target, value, busy, highlight, reference),
+            Row(Modifier.fillMaxWidth().fieldAction(target, value, busy, highlight, reference, quickEdit),
                 horizontalArrangement = Arrangement.spacedBy(QingjiSpacing.GapSm),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (line.label.isNotBlank()) {
@@ -148,8 +157,10 @@ internal fun ProposalDetails(
                     Text(value.orEmpty(), Modifier.weight(1f), style = textStyle,
                         color = if (highlight) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
                 } else {
-                    TimeValues(line.cells, fields, changed, busy, reference, Modifier.weight(1f))
+                    TimeValues(line.cells, fields, changed, busy, reference, quickEdit, Modifier.weight(1f))
                 }
+                if (direct) QingjiChevron(Modifier.size(20.dp))
+                else if (cell?.field == "timestamp" || cell?.field == "occurred") Spacer(Modifier.width(20.dp))
             }
         }
     }
@@ -159,13 +170,13 @@ internal fun ProposalDetails(
 @Composable
 private fun TimeValues(
     cells: List<DetailValue>, fields: List<String>, changed: Set<DetailValue>, busy: Boolean,
-    reference: ((String) -> Unit)?, modifier: Modifier,
+    reference: ((String) -> Unit)?, quickEdit: ((String) -> Unit)?, modifier: Modifier,
 ) {
     val value: @Composable (Int) -> Unit = { index ->
         val cell = cells[index]
         val updated = cell in changed
         val target = cell.field?.takeIf { it in fields }
-        Row(Modifier.fieldAction(target, cell.text, busy, updated, reference), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fieldAction(target, cell.text, busy, updated, reference, quickEdit), verticalAlignment = Alignment.CenterVertically) {
             if (index == 2 || index == 1 && cell.field == "dueReminder") Text(
                 if (index == 2) "– " else "· ", style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -186,14 +197,24 @@ private fun TimeValues(
 
 @Composable
 private fun Modifier.fieldAction(
-    key: String?, value: String?, busy: Boolean, updated: Boolean, click: ((String) -> Unit)?,
+    key: String?, value: String?, busy: Boolean, updated: Boolean,
+    reference: ((String) -> Unit)?, quickEdit: ((String) -> Unit)?,
 ): Modifier {
     val color = if (updated) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
     val bounds = sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+    val edit = quickEdit?.takeUnless { key?.endsWith("Reminder") == true }
+    val direct = edit != null && (key == "occurred" || reference == null)
+    val click = if (direct) edit else reference
     val target = if (key == null || click == null) bounds else {
         val label = proposalLabels.getValue(key)
         bounds.testTag("draft-field-$key")
-            .clickable(enabled = !busy, role = Role.Button, onClickLabel = "引用$label") { click(key) }
+            .combinedClickable(
+                enabled = !busy, role = Role.Button,
+                onClickLabel = if (direct) "编辑$label" else "引用$label",
+                onClick = { click(key) },
+                onLongClickLabel = if (!direct && edit != null) "编辑$label" else null,
+                onLongClick = if (!direct && edit != null) { { edit(key) } } else null,
+            )
             .semantics { contentDescription = "$label，$value" }
     }
     if (!updated) return target

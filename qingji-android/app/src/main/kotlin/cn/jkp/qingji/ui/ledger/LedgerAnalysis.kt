@@ -1,21 +1,16 @@
 package cn.jkp.qingji.ui.ledger
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import cn.jkp.qingji.data.ledger.*
 import cn.jkp.qingji.domain.ledger.*
-import cn.jkp.qingji.ui.components.QingjiAmount
+import cn.jkp.qingji.ui.components.balanceText
+import cn.jkp.qingji.ui.components.AnalysisBar
 import cn.jkp.qingji.ui.theme.expenseColor
 import cn.jkp.qingji.ui.theme.incomeColor
 import kotlin.math.absoluteValue
@@ -97,29 +92,4 @@ internal fun weekdayName(day: Int) = "周" + "一二三四五六日"[day - 1]
 private fun EmptySpending() {
     Text("这段时间没有支出", Modifier.padding(vertical = 12.dp),
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-@Composable
-private fun AnalysisBar(
-    label: String, amount: String, secondary: String?, fraction: Float, color: Color,
-    tag: String, enabled: Boolean = true, onClick: () -> Unit,
-) {
-    val shape = RoundedCornerShape(4.dp)
-    Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)
-        .clickable(enabled, onClickLabel = "查看账目", onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterVertically)) {
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-            itemVerticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = MaterialTheme.typography.bodyMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                secondary?.let {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                QingjiAmount(amount, MaterialTheme.typography.labelLarge, color)
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(6.dp).clip(shape).background(MaterialTheme.colorScheme.onSurface.copy(alpha = .07f))) {
-            Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(color, shape))
-        }
-    }
 }
