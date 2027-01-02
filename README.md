@@ -35,7 +35,7 @@
   <a href="docs/assets/readme/ideas.png"><img src="docs/assets/readme/ideas.png" width="32%" alt="想法列表，窗台上的洋桔梗带有生活和摄影标签"></a>
 </p>
 
-<sub>点图可查看原图。截图来自 Android 模拟器，使用演示数据和预设的 AI 回复，图表由轻记根据演示账目生成。</sub>
+<sub>点图可查看原图。</sub>
 
 ## 开始使用
 
