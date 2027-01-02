@@ -160,6 +160,7 @@ fun MineHost(
             MineRoute.Labels, MineRoute.IdeaTags, MineRoute.LedgerCategories -> LabelScreen(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 initialTab = if (current == MineRoute.LedgerCategories) LabelTab.Category else LabelTab.Idea,
+                detailHost = { target, close -> RecordDetailHost(target, onClose = close, manual = true) },
                 onClose = { navigateBack(current) },
             )
 

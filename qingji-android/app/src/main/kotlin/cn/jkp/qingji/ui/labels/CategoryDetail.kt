@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -41,12 +42,14 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** 类别详情：只读查看该类别下的全部账目，按天分组；点顶部类别可改名（撞名合并后退回管理列表）。 */
+/** 类别详情：按天分组，点账目打开详情；点顶部类别可改名（撞名合并后退回管理列表）。 */
 @Composable
 internal fun CategoryDetail(
     category: LedgerCategoryEntity,
     entries: List<LedgerEntryEntity>,
     busy: Boolean,
+    listState: LazyListState,
+    onOpenEntry: (Long) -> Unit,
     onClose: () -> Unit,
     onEditCategory: () -> Unit,
     modifier: Modifier = Modifier,
@@ -60,6 +63,7 @@ internal fun CategoryDetail(
         QingjiTopBar(title = "类别详情", navigation = { QingjiBackButton(onClose) })
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
+            state = listState,
             contentPadding = PaddingValues(
                 start = QingjiSpacing.PageHorizontal, top = QingjiSpacing.GapMd,
                 end = QingjiSpacing.PageHorizontal, bottom = QingjiSpacing.ListBottom,
@@ -102,7 +106,12 @@ internal fun CategoryDetail(
             days.forEach { (day, dayEntries) ->
                 item(key = "day-$day") { QingjiSectionHead(dayLabel(day, currentYear)) }
                 items(dayEntries, key = { it.id }) { entry ->
-                    LedgerRow(entry, category.name, zone, selected = false)
+                    LedgerRow(
+                        entry, category.name, zone, selected = false,
+                        contentModifier = Modifier.clickable(enabled = !busy, onClickLabel = "查看账目详情") {
+                            onOpenEntry(entry.id)
+                        },
+                    )
                 }
             }
         }

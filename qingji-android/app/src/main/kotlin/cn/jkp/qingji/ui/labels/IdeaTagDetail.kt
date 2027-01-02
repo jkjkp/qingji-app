@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -32,7 +33,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cn.jkp.qingji.data.idea.IdeaTagEntity
 import cn.jkp.qingji.data.idea.IdeaWithTags
-import cn.jkp.qingji.domain.time.SystemTimeProvider
 import cn.jkp.qingji.ui.components.ActionIcon
 import cn.jkp.qingji.ui.components.QingjiBackButton
 import cn.jkp.qingji.ui.components.QingjiChip
@@ -52,6 +52,8 @@ internal fun IdeaTagDetail(
     tag: IdeaTagEntity,
     ideas: List<IdeaWithTags>,
     busy: Boolean,
+    listState: LazyListState,
+    onOpenIdea: (Long) -> Unit,
     onClose: () -> Unit,
     onRemoveIdea: (Long) -> Unit,
     onAddIdeas: (Set<Long>) -> Unit,
@@ -75,9 +77,9 @@ internal fun IdeaTagDetail(
         } else {
             QingjiTopBar(title = "标签详情", navigation = { QingjiBackButton(onClose) })
             val zone = remember { ZoneId.systemDefault() }
-            val now = SystemTimeProvider.nowMillis()
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(),
+                state = listState,
                 contentPadding = PaddingValues(
                     start = QingjiSpacing.PageHorizontal, top = QingjiSpacing.GapMd,
                     end = QingjiSpacing.PageHorizontal, bottom = QingjiSpacing.ListBottom,
@@ -118,7 +120,10 @@ internal fun IdeaTagDetail(
                     )
                 }
                 items(members, key = { it.idea.id }) { item ->
-                    IdeaMemberRow(item, zone, now, busy) { onRemoveIdea(item.idea.id) }
+                    IdeaMemberRow(item, zone, busy,
+                        onOpen = { onOpenIdea(item.idea.id) },
+                        onRemove = { onRemoveIdea(item.idea.id) },
+                    )
                 }
                 item {
                     OutlinedButton(
@@ -134,14 +139,16 @@ internal fun IdeaTagDetail(
 }
 
 @Composable
-private fun IdeaMemberRow(item: IdeaWithTags, zone: ZoneId, now: Long, busy: Boolean, onRemove: () -> Unit) {
+private fun IdeaMemberRow(item: IdeaWithTags, zone: ZoneId, busy: Boolean, onOpen: () -> Unit, onRemove: () -> Unit) {
     val title = item.idea.title?.takeIf { it.isNotBlank() }
     val time = remember(item.idea.occurredTime, zone) {
         Instant.ofEpochMilli(item.idea.occurredTime).atZone(zone).format(DateTimeFormatter.ofPattern("M月d日 HH:mm"))
     }
-    QingjiSurface(Modifier.fillMaxWidth().testTag("tagMember-${item.idea.id}")) {
+    QingjiSurface(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+            Modifier.fillMaxWidth().testTag("tagMember-${item.idea.id}")
+                .clickable(enabled = !busy, onClickLabel = "查看想法详情", onClick = onOpen)
+                .padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -159,7 +166,7 @@ private fun IdeaMemberRow(item: IdeaWithTags, zone: ZoneId, now: Long, busy: Boo
                 }
                 Text(time, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            TextButton(onClick = onRemove, enabled = !busy, modifier = Modifier.heightIn(min = 44.dp)) { Text("移除") }
+            TextButton(onClick = onRemove, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) { Text("移除") }
         }
     }
 }

@@ -37,7 +37,10 @@ private const val InlineAmountFraction = 0.55f
  * amount on the right. Editing lives on the row itself; deleting stays in the editor.
  */
 @Composable
-internal fun LedgerRow(entry: LedgerEntryEntity, categoryName: String, zone: ZoneId, selected: Boolean) {
+internal fun LedgerRow(
+    entry: LedgerEntryEntity, categoryName: String, zone: ZoneId, selected: Boolean,
+    contentModifier: Modifier = Modifier,
+) {
     val income = entry.entryType != "expense"
     val title = entry.title.orEmpty()
     val note = entry.note?.trim().orEmpty()
@@ -49,7 +52,7 @@ internal fun LedgerRow(entry: LedgerEntryEntity, categoryName: String, zone: Zon
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         BoxWithConstraints(
-            Modifier.fillMaxWidth().defaultMinSize(minHeight = 62.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+            contentModifier.fillMaxWidth().defaultMinSize(minHeight = 62.dp).padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             val contentWidth = maxWidth
             val maxInline = contentWidth * InlineAmountFraction

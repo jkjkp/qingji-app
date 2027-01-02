@@ -1,5 +1,7 @@
 package cn.jkp.qingji.ui.labels
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +55,7 @@ import cn.jkp.qingji.data.ledger.mergeCategory
 import cn.jkp.qingji.data.ledger.observeCategoryUsage
 import cn.jkp.qingji.data.ledger.purgeCategory
 import cn.jkp.qingji.data.ledger.restoreDeletedCategory
+import cn.jkp.qingji.ui.navigation.RecordTarget
 import cn.jkp.qingji.ui.theme.QingjiSpacing
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOf
@@ -69,6 +73,7 @@ fun LabelScreen(
     initialTab: LabelTab = LabelTab.Idea,
     suppliedIdeaRepository: IdeaRepository? = null,
     suppliedLedgerRepository: LedgerRepository? = null,
+    detailHost: @Composable (RecordTarget, () -> Unit) -> Unit = { _, _ -> },
     onClose: () -> Unit = {},
 ) {
     val container = rememberAppContainer()
@@ -90,18 +95,18 @@ fun LabelScreen(
     val ideaDeletion = rememberDeletion(ideaRepo.labelDeletions)
     val ledgerDeletion = rememberDeletion(ledgerRepo.labelDeletions)
 
-    val tags by remember(ideaRepo) {
+    val loadedTags by remember(ideaRepo) {
         ideaRepo.observeTags().catch { readError = "标签读取失败，请返回重试" }
-    }.collectAsState(initial = emptyList())
+    }.collectAsState(initial = null)
     val ideaUsage by remember(ideaRepo) {
         ideaRepo.observeTagUsage().catch { readError = "标签读取失败，请返回重试" }
     }.collectAsState(initial = emptyMap())
     val ideas by remember(ideaRepo) {
         ideaRepo.observeIdeas("").catch { readError = "想法读取失败，请返回重试" }
     }.collectAsState(initial = null)
-    val categories by remember(ledgerRepo) {
+    val loadedCategories by remember(ledgerRepo) {
         ledgerRepo.observeCategories().catch { readError = "类别读取失败，请返回重试" }
-    }.collectAsState(initial = emptyList())
+    }.collectAsState(initial = null)
     val categoryUsage by remember(ledgerRepo) {
         ledgerRepo.observeCategoryUsage().catch { readError = "类别读取失败，请返回重试" }
     }.collectAsState(initial = emptyMap())
@@ -110,6 +115,8 @@ fun LabelScreen(
         else ledgerRepo.observeCategoryEntries(detailCategoryId).catch { readError = "账目读取失败，请返回重试" }
     }.collectAsState(initial = emptyList())
 
+    val tags = loadedTags.orEmpty()
+    val categories = loadedCategories.orEmpty()
     val ideaItems = remember(tags, ideaUsage) {
         tags.filter { !it.isDeleted }.map { LabelItem(it.id, it.name, ideaUsage[it.id] ?: 0) }
             .sortedWith(compareByDescending<LabelItem> { it.usage }.thenBy { it.id })
@@ -125,15 +132,24 @@ fun LabelScreen(
     }
     val detailTag = tags.firstOrNull { it.id == detailTagId && !it.isDeleted }
     val detailCategory = categories.firstOrNull { it.id == detailCategoryId && !it.isDeleted }
-    LaunchedEffect(detailTagId, tags) { if (detailTagId != 0L && detailTag == null) detailTagId = 0L }
-    LaunchedEffect(detailCategoryId, categories) {
-        if (detailCategoryId != 0L && detailCategory == null) detailCategoryId = 0L
+    LaunchedEffect(detailTagId, loadedTags) {
+        if (loadedTags != null && detailTagId != 0L && detailTag == null) detailTagId = 0L
+    }
+    LaunchedEffect(detailCategoryId, loadedCategories) {
+        if (loadedCategories != null && detailCategoryId != 0L && detailCategory == null) detailCategoryId = 0L
     }
     val paneTexts = if (tabIndex == 0) IdeaLabelTexts else LedgerLabelTexts
     val deletedItems = if (tabIndex == 0) deletedTags else deletedCategories
 
+    // 单条记录关闭后回到原分组和滚动位置，换分组时重新开始。
+    val members = key(detailTagId, detailCategoryId) { rememberLazyListState() }
+    var recordId by rememberSaveable(detailTagId, detailCategoryId) { mutableLongStateOf(0L) }
     Column(modifier.fillMaxWidth()) {
-        if (showDeleted) {
+        if (recordId != 0L) {
+            BackHandler { recordId = 0L }
+            val target = if (detailTagId != 0L) RecordTarget.Idea(recordId) else RecordTarget.Ledger(recordId)
+            detailHost(target) { recordId = 0L }
+        } else if (showDeleted) {
             DeletedLabelsPage(
                 texts = paneTexts,
                 items = deletedItems,
@@ -155,6 +171,8 @@ fun LabelScreen(
             IdeaTagDetail(
                 tag = detailTag,
                 ideas = ideas.orEmpty(),
+                listState = members,
+                onOpenIdea = { recordId = it },
                 busy = state.busy,
                 onClose = { detailTagId = 0L },
                 onRemoveIdea = { ideaId -> state.perform { ideaRepo.removeTagFromIdeas(detailTag.id, listOf(ideaId)) } },
@@ -168,6 +186,8 @@ fun LabelScreen(
             CategoryDetail(
                 category = detailCategory,
                 entries = categoryEntries,
+                listState = members,
+                onOpenEntry = { recordId = it },
                 busy = state.busy,
                 onClose = { detailCategoryId = 0L },
                 onEditCategory = {
