@@ -20,8 +20,8 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import cn.jkp.qingji.domain.ledger.*
-import cn.jkp.qingji.ui.theme.expenseColor
-import cn.jkp.qingji.ui.theme.incomeColor
+import cn.jkp.qingji.ui.designsystem.tokens.ChartPalette
+import cn.jkp.qingji.ui.theme.chartPalette
 import java.math.BigDecimal
 import java.math.RoundingMode
 import kotlin.math.*
@@ -60,9 +60,12 @@ internal fun TrendCanvas(
     points: List<TrendPoint>, metric: TrendMetric, selected: Int, onSelect: (Int) -> Unit,
     title: String, bars: Boolean = metric == TrendMetric.COMPARE || metric == TrendMetric.NET,
 ) {
-    val outgoing = expenseColor()
-    val incoming = incomeColor()
-    val line = if (metric == TrendMetric.INCOME) incoming else outgoing
+    val palette = chartPalette()
+    val line = when (metric) {
+        TrendMetric.INCOME -> palette.income
+        TrendMetric.NET -> palette.balance
+        else -> palette.expense
+    }
     val colors = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.bodySmall.copy(color = colors.onSurfaceVariant)
     val measurer = rememberTextMeasurer()
@@ -127,15 +130,15 @@ internal fun TrendCanvas(
                 drawRect(color, Offset(center - barWidth / 2, minOf(zero, edge)), Size(barWidth, abs(edge - zero)))
             }
             val highlight = minOf(slot, 64.dp.toPx())
-            drawRect(colors.primary.copy(alpha = .11f), Offset(x(selected) - highlight / 2, top),
+            drawRect(colors.onSurface.copy(alpha = ChartPalette.SelectionAlpha), Offset(x(selected) - highlight / 2, top),
                 Size(highlight, bottom - top))
             points.forEachIndexed { i, point ->
                 if (pair) {
-                    bar(x(i) - barWidth * .58f, point.value, outgoing)
-                    bar(x(i) + barWidth * .58f, point.income, incoming)
+                    bar(x(i) - barWidth * .58f, point.value, palette.expense)
+                    bar(x(i) + barWidth * .58f, point.income, palette.income)
                 } else {
                     val value = point.value
-                    bar(x(i), value, if (value >= 0) incoming else outgoing)
+                    bar(x(i), value, palette.balanceColor(value, colors.onSurface))
                 }
             }
         } else {
@@ -149,7 +152,7 @@ internal fun TrendCanvas(
                 path.lineTo(x(count - 1), zero)
                 path.lineTo(x(0), zero)
                 path.close()
-                drawPath(path, line.copy(alpha = .16f))
+                drawPath(path, line.copy(alpha = ChartPalette.FillAlpha))
             }
             drawLine(line, Offset(x(selected), top), Offset(x(selected), bottom), 1.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))

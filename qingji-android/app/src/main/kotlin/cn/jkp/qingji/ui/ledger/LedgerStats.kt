@@ -1,7 +1,6 @@
 package cn.jkp.qingji.ui.ledger
 
 import cn.jkp.qingji.ui.components.balanceText
-import cn.jkp.qingji.ui.components.balanceColor
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -154,10 +153,11 @@ private fun StatsOverview(stats: LedgerStatistics) {
     val label = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
     val amount = MaterialTheme.typography.amountOverview
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val palette = chartPalette()
     val values = listOf(
-        Triple("支出", "¥${displayMoney(totals.expense)}", expenseColor()),
-        Triple("收入", "¥${displayMoney(totals.income)}", incomeColor()),
-        Triple("结余", balanceText(totals.net), balanceColor(totals.net)),
+        Triple("支出", "¥${displayMoney(totals.expense)}", palette.expense),
+        Triple("收入", "¥${displayMoney(totals.income)}", palette.income),
+        Triple("结余", balanceText(totals.net), palette.balanceColor(totals.net, MaterialTheme.colorScheme.onSurface)),
     )
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current

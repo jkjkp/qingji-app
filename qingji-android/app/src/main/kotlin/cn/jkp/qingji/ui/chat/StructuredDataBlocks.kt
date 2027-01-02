@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
@@ -27,6 +28,7 @@ import cn.jkp.qingji.domain.structured.CatalogView
 import cn.jkp.qingji.domain.structured.DisplayMetric
 import cn.jkp.qingji.domain.structured.metricView
 import cn.jkp.qingji.domain.structured.tableView
+import cn.jkp.qingji.ui.theme.chartPalette
 import cn.jkp.qingji.ui.theme.isDarkScheme
 import cn.jkp.qingji.ui.theme.metadata
 import cn.jkp.qingji.ui.theme.sectionTitle
@@ -34,9 +36,19 @@ import cn.jkp.qingji.ui.theme.sectionTitle
 /** 指标只显示目录给的数值与单位，不在界面重算；相邻指标并排成一条。 */
 @Composable
 internal fun MetricStrip(views: List<CatalogView>, topGap: Dp = 0.dp) {
+    val palette = chartPalette()
+    val neutral = MaterialTheme.colorScheme.onSurface
     val metrics = views.mapNotNull { view ->
         val metric = metricView(view) ?: return@mapNotNull null
-        metric to (view.unit == "fen" && (view.value ?: 0) < 0)
+        val value = view.value ?: return@mapNotNull null
+        metric to when {
+            view.unit != "fen" -> neutral
+            view.alias == "income" -> palette.income
+            view.alias == "spend" -> palette.expense
+            view.alias == "net" -> palette.balanceColor(value, neutral)
+            value < 0 -> palette.expense
+            else -> neutral
+        }
     }
     if (metrics.isEmpty()) return
     // 大字体下三列并排放不下完整金额，退回逐行排列，保证数值不被裁掉。
@@ -52,17 +64,16 @@ internal fun MetricStrip(views: List<CatalogView>, topGap: Dp = 0.dp) {
             }
             if (stacked) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    metrics.forEach { (metric, negative) ->
+                    metrics.forEach { (metric, color) ->
                         Text(metric.label, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.metadata)
-                        Text(metric.valueText, fontWeight = FontWeight.SemiBold,
-                            color = if (negative) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                        Text(metric.valueText, fontWeight = FontWeight.SemiBold, color = color)
                     }
                 }
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    metrics.forEach { (metric, negative) ->
-                        MetricCell(metric, negative, amountStyle, Modifier.weight(1f))
+                    metrics.forEach { (metric, color) ->
+                        MetricCell(metric, color, amountStyle, Modifier.weight(1f))
                     }
                 }
             }
@@ -71,7 +82,7 @@ internal fun MetricStrip(views: List<CatalogView>, topGap: Dp = 0.dp) {
 }
 
 @Composable
-private fun MetricCell(metric: DisplayMetric, negative: Boolean, amountStyle: androidx.compose.ui.text.TextStyle, modifier: Modifier) {
+private fun MetricCell(metric: DisplayMetric, color: Color, amountStyle: androidx.compose.ui.text.TextStyle, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             metric.label,
@@ -83,7 +94,7 @@ private fun MetricCell(metric: DisplayMetric, negative: Boolean, amountStyle: an
         Text(
             metric.valueText,
             style = amountStyle,
-            color = if (negative) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            color = color,
             maxLines = 1,
         )
     }

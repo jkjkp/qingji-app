@@ -191,6 +191,7 @@ class ArchitectureRulesTest {
         val offenders = sources.filterKeys { path ->
             path.startsWith("ui/") &&
                 path != "ui/designsystem/classic/ClassicThemeSpec.kt" &&
+                path != "ui/designsystem/tokens/ChartPalette.kt" &&
                 !(path.startsWith("ui/packs/") && path.endsWith("Palette.kt"))
         }.flatMap { (path, src) ->
             if (src.contains("Color(0x")) listOf(path) else emptyList()

@@ -13,11 +13,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import cn.jkp.qingji.ui.designsystem.tokens.ChartPalette
 
 @Composable
 internal fun AnalysisBar(
     label: String, amount: String, secondary: String?, fraction: Float, color: Color,
-    tag: String, enabled: Boolean = true, onClick: (() -> Unit)? = null,
+    tag: String, enabled: Boolean = true, amountColor: Color = color, onClick: (() -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(4.dp)
     Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)
@@ -30,10 +31,11 @@ internal fun AnalysisBar(
                 secondary?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                QingjiAmount(amount, MaterialTheme.typography.labelLarge, color)
+                QingjiAmount(amount, MaterialTheme.typography.labelLarge, amountColor)
             }
         }
-        Box(Modifier.fillMaxWidth().height(6.dp).clip(shape).background(MaterialTheme.colorScheme.onSurface.copy(alpha = .07f))) {
+        Box(Modifier.fillMaxWidth().height(6.dp).clip(shape)
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = ChartPalette.TrackAlpha))) {
             Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(color, shape))
         }
     }

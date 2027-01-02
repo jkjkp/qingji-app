@@ -11,8 +11,7 @@ import cn.jkp.qingji.data.ledger.*
 import cn.jkp.qingji.domain.ledger.*
 import cn.jkp.qingji.ui.components.balanceText
 import cn.jkp.qingji.ui.components.AnalysisBar
-import cn.jkp.qingji.ui.theme.expenseColor
-import cn.jkp.qingji.ui.theme.incomeColor
+import cn.jkp.qingji.ui.theme.chartPalette
 import kotlin.math.absoluteValue
 
 internal const val CATEGORY_PREVIEW_COUNT = 5
@@ -29,6 +28,7 @@ internal fun LedgerAnalysis(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var afterRefunds by rememberSaveable { mutableStateOf(false) }
     var expanded by rememberSaveable(stats.period, afterRefunds) { mutableStateOf(false) }
+    val palette = chartPalette()
     StatsCard("categoryBreakdown") {
         StatTabs(listOf("分类排行", "星期分布", "大额支出"), tab, "analysis", underline = true) { tab = it }
         when (tab) {
@@ -40,12 +40,13 @@ internal fun LedgerAnalysis(
                 if (rows.isEmpty()) EmptySpending()
                 else {
                     val peak = rows.maxOf { it.amount.absoluteValue }.coerceAtLeast(1)
-                    categoryPreview(rows, expanded).forEach { row ->
+                    categoryPreview(rows, expanded).forEachIndexed { index, row ->
                         val value = row.amount
                         val text = if (value < 0) balanceText(value) else "¥${displayMoney(value)}"
                         val share = if (afterRefunds) null else percentage(value, stats.total.expense)
                         AnalysisBar(row.name, text, share, value.absoluteValue.toFloat() / peak,
-                            if (value < 0) incomeColor() else expenseColor(), "category-${row.id}") {
+                            if (value < 0) palette.income else palette.category(index), "category-${row.id}",
+                            amountColor = if (value < 0) palette.income else MaterialTheme.colorScheme.onSurface) {
                             onDetails(if (afterRefunds) BillSlice.AFTER_REFUNDS else BillSlice.CATEGORY, row.id)
                         }
                     }
@@ -65,7 +66,7 @@ internal fun LedgerAnalysis(
                     val day = item.day.value
                     val text = item.average?.let { "¥${displayMoney(it)}" } ?: "—"
                     AnalysisBar(weekdayName(day), text, if (item.count == 0L) "未覆盖" else "${item.count} 天",
-                        (item.average ?: 0L).toFloat() / peak, expenseColor(), "weekday-$day", item.total > 0) {
+                        (item.average ?: 0L).toFloat() / peak, palette.expense, "weekday-$day", item.total > 0) {
                         onDetails(BillSlice.WEEKDAY, day.toLong())
                     }
                 }

@@ -14,6 +14,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cn.jkp.qingji.domain.ledger.TrendMetric
 import cn.jkp.qingji.domain.ledger.displayMoney
+import cn.jkp.qingji.ui.theme.chartPalette
 import cn.jkp.qingji.ui.theme.expenseColor
 import cn.jkp.qingji.ui.theme.incomeColor
 
@@ -23,6 +24,7 @@ internal fun TrendReadout(
     enabled: Boolean = true, onOpen: (() -> Unit)? = null,
 ) {
     val point = points[selected]
+    val palette = chartPalette()
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         DateStepButton("上一时段", true, selected > 0, 20.dp) { onSelect(selected - 1) }
@@ -36,17 +38,17 @@ internal fun TrendReadout(
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (metric == TrendMetric.EXPENSE || metric == TrendMetric.COMPARE) {
                     Text("支出 ¥${displayMoney(point.value)}", textAlign = TextAlign.Center, style = readoutStyle,
-                        color = expenseColor())
+                        color = palette.expense)
                 }
                 if (metric == TrendMetric.INCOME || metric == TrendMetric.COMPARE) {
                     val income = if (metric == TrendMetric.COMPARE) point.income else point.value
                     Text("收入 ¥${displayMoney(income)}", textAlign = TextAlign.Center, style = readoutStyle,
-                        color = incomeColor())
+                        color = palette.income)
                 }
                 if (metric == TrendMetric.NET) {
                     val net = point.value
                     Text("结余 ${balanceText(net)}", textAlign = TextAlign.Center, style = readoutStyle,
-                        color = balanceColor(net))
+                        color = palette.balanceColor(net, MaterialTheme.colorScheme.onSurface))
                 }
             }
             if (enabled && onOpen != null) QingjiChevron(Modifier.size(16.dp))
@@ -58,8 +60,8 @@ internal fun TrendReadout(
 @Composable
 internal fun TrendLegend(outgoing: String, incoming: String) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        LegendItem(outgoing, expenseColor())
-        LegendItem(incoming, incomeColor())
+        LegendItem(outgoing, chartPalette().expense)
+        LegendItem(incoming, chartPalette().income)
     }
 }
 

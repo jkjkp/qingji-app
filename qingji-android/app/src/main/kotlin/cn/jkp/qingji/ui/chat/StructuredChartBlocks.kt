@@ -17,8 +17,7 @@ import cn.jkp.qingji.ui.components.TrendCanvas
 import cn.jkp.qingji.ui.components.TrendLegend
 import cn.jkp.qingji.ui.components.TrendPoint
 import cn.jkp.qingji.ui.components.TrendReadout
-import cn.jkp.qingji.ui.theme.expenseColor
-import cn.jkp.qingji.ui.theme.incomeColor
+import cn.jkp.qingji.ui.theme.chartPalette
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -100,15 +99,20 @@ internal fun ChartBlock(view: CatalogView, style: ChartStyle, columns: List<Stri
 @Composable
 private fun BarChart(view: CatalogView, points: List<DisplayPoint>) {
     val largest = points.maxOf { abs(it.value.toDouble()) }.coerceAtLeast(1.0)
+    val palette = chartPalette()
+    val categorical = view.alias == "categories" || view.alias == "category_rank"
     points.forEachIndexed { index, point ->
-        val incoming = when (view.alias) {
-            "cash_flow" -> index % 2 == 0 // 每期固定为收入、支出两行
-            "income_trend" -> true
-            else -> point.value < 0
+        val color = when {
+            view.alias == "cash_flow" -> if (index % 2 == 0) palette.income else palette.expense
+            view.alias == "income_trend" -> palette.income
+            view.alias == "balance" -> palette.balanceColor(point.value, MaterialTheme.colorScheme.onSurface)
+            point.value < 0 -> palette.income
+            categorical -> palette.category(index)
+            else -> palette.expense
         }
         AnalysisBar(point.label, point.text, point.shareBp?.let(::formatBasisPoints),
-            (abs(point.value.toDouble()) / largest).toFloat(), if (incoming) incomeColor() else expenseColor(),
-            "chart-bar-$index")
+            (abs(point.value.toDouble()) / largest).toFloat(), color, "chart-bar-$index",
+            amountColor = if (categorical && point.value >= 0) MaterialTheme.colorScheme.onSurface else color)
     }
 }
 
@@ -134,20 +138,20 @@ private fun TrendChart(view: CatalogView, style: ChartStyle, points: List<Displa
 
 @Composable
 private fun PieChart(points: List<DisplayPoint>) {
-    val palette = listOf(
-        expenseColor(),
-        MaterialTheme.colorScheme.primary,
-        MaterialTheme.colorScheme.error,
-        MaterialTheme.colorScheme.onSurfaceVariant,
-        MaterialTheme.colorScheme.outline,
-    )
+    val palette = chartPalette()
+    val colors = remember(palette, points.size) { List(points.size, palette::category) }
     val total = points.sumOf { it.value }.coerceAtLeast(1L)
+    val separate = points.count { it.value > 0 } > 1
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Canvas(Modifier.size(112.dp).testTag("structured-pie")) {
+            // 中线处留约 1dp 缝隙，极小扇区最多让出自身的两成。单个非零项保持整环。
+            val radius = size.minDimension / 2 - 10.dp.toPx()
+            val halfGap = if (separate) Math.toDegrees((.5.dp.toPx() / radius).toDouble()).toFloat() else 0f
             var start = -90f
             points.forEachIndexed { index, point ->
                 val sweep = point.value.toFloat() / total * 360f
-                drawArc(palette[index % palette.size], start, sweep, useCenter = false,
+                val inset = minOf(halfGap, sweep * .1f)
+                drawArc(colors[index], start + inset, sweep - 2 * inset, useCenter = false,
                     topLeft = Offset(10.dp.toPx(), 10.dp.toPx()),
                     size = Size(size.width - 20.dp.toPx(), size.height - 20.dp.toPx()),
                     style = Stroke(width = 18.dp.toPx()))
@@ -158,7 +162,7 @@ private fun PieChart(points: List<DisplayPoint>) {
             points.forEachIndexed { index, point ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp))
-                        .background(palette[index % palette.size]))
+                        .background(colors[index]))
                     Column(Modifier.weight(1f)) {
                         Text(point.label, style = MaterialTheme.typography.metadata)
                         Text(point.text, style = MaterialTheme.typography.bodyMedium)

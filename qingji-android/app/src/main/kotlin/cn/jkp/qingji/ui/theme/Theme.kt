@@ -18,6 +18,7 @@ import cn.jkp.qingji.ui.designsystem.locals.LocalQingjiThemeProvided
 import cn.jkp.qingji.ui.designsystem.locals.QingjiDesign
 import cn.jkp.qingji.ui.designsystem.primitives.DefaultUiComponentOverrides
 import cn.jkp.qingji.ui.designsystem.primitives.UiComponentOverrides
+import cn.jkp.qingji.ui.designsystem.tokens.ChartPalette
 import cn.jkp.qingji.ui.designsystem.tokens.QingjiThemeSpec
 
 @Composable
@@ -54,10 +55,10 @@ fun isDarkScheme(): Boolean =
     if (LocalQingjiThemeProvided.current) QingjiDesign.isDark
     else MaterialTheme.colorScheme.background.luminance() < 0.5f
 
-/**
- * Ledger colours come from the active design system's semantic tokens.
- * Shared by ledger screens, charts and search result cards.
- */
+@Composable
+internal fun chartPalette(): ChartPalette = if (isDarkScheme()) ChartPalette.Dark else ChartPalette.Light
+
+/** Non-chart ledger amounts use the active design system's semantic tokens. */
 @Composable
 fun expenseColor(): Color = QingjiDesign.colors.expense
 
